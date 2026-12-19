@@ -41,9 +41,10 @@ class VisionConfig:
     decode_roi: bool = True
     turbojpeg_dll: str = ""           # пусто — %LOCALAPPDATA%\sub-reader\turbojpeg\turbojpeg.dll
     full_frame_every: int = 15        # с --show: раз в столько кадров распаковать целиком (фон окна)
-    # ранний OCR: после смены, с кадра, где отпечаток не менялся early_ocr_min_stable кадров подряд,
-    # читать строки на каждом кадре; текст совпал с прошлым кадром — субтитр устоялся, не ждём
-    # stable_frames. Не совпал до stable_frames — как без флага. Выключено: нужен замер на записи
+    # Early OCR: after a change, from the frame where the signature has not changed for
+    # early_ocr_min_stable frames in a row, read the lines on every frame; when the text equals the
+    # previous frame's, the subtitle is settled and we do not wait for stable_frames. No match before
+    # stable_frames: same as without the flag. Off: needs measuring on a recording
     early_ocr: bool = False
     early_ocr_min_stable: int = 1
     min_score: float = 0.8            # ниже — строку отбрасываем (мусор на кадрах в момент появления плашки: 0.4–0.83, нормальные строки ≥ 0.86)

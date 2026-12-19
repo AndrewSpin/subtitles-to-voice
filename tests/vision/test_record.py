@@ -1,4 +1,4 @@
-"""Запись потока JPEG в mkv и чтение обратно: время кадров — из pts."""
+"""Recording the JPEG stream to mkv and reading it back: frame times come from pts."""
 
 import cv2
 import numpy as np
@@ -17,7 +17,7 @@ def test_jpeg_size():
     assert jpeg_size(b"not a jpeg") is None
 
 
-# переменная частота: паузы разной длины, время приёма — «чужие» perf_counter
+# variable rate: gaps of different length, receive times are arbitrary perf_counter values
 TIMES = [1000.0, 1000.017, 1000.050, 1000.300, 1000.317, 1001.000]
 
 
@@ -39,7 +39,7 @@ def test_roundtrip_times_from_pts(tmp_path):
     assert len(got) == len(TIMES)
     for (frame, t), want in zip(got, TIMES):
         assert t == pytest.approx(want - TIMES[0], abs=0.002)
-    assert [int(f[:, :, 0].mean()) // 40 for f, _ in got] == list(range(len(TIMES)))  # кадры в своём порядке
+    assert [int(f[:, :, 0].mean()) // 40 for f, _ in got] == list(range(len(TIMES)))  # frames keep their order
 
 
 def test_realtime_waits_for_pts(tmp_path):
@@ -49,12 +49,12 @@ def test_realtime_waits_for_pts(tmp_path):
     record(p)
     t0 = time.perf_counter()
     list(VideoFileSource(str(p), realtime=True))
-    assert time.perf_counter() - t0 >= 0.95  # последний кадр на 1,0 с
+    assert time.perf_counter() - t0 >= 0.95  # the last frame is at 1.0 s
 
 
 def test_duration_limit_stops_recording(tmp_path):
     msgs = []
-    r = StreamRecorder(tmp_path / "r.mkv", max_minutes=0.5 / 60, log=msgs.append)  # 0,5 с
+    r = StreamRecorder(tmp_path / "r.mkv", max_minutes=0.5 / 60, log=msgs.append)  # 0.5 s
     for i, t in enumerate([0.0, 0.2, 0.4, 0.6, 0.8]):
         r.write(jpeg(i), t)
     r.close()

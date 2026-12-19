@@ -28,7 +28,7 @@ class LatestJpegSource:
         self._idx = 0
         self._given = 0
         self._closed = False
-        self.recorder = None  # StreamRecorder (--record): пишет пакеты как есть, из потока приёма
+        self.recorder = None  # StreamRecorder (--record): writes packets as is, from the receiver thread
 
     def start(self) -> None:
         raise NotImplementedError

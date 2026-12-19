@@ -60,16 +60,16 @@ class ChangeDetector:
 
     @property
     def stable(self) -> int:
-        """Сколько кадров подряд отпечаток не менялся (после последнего изменения)."""
+        """How many frames in a row the signature has not changed (since the last change)."""
         return self._stable
 
     @property
     def pending(self) -> bool:
-        """Смена замечена, «устоялось» ещё не выдано."""
+        """A change was seen and "settled" has not been emitted yet."""
         return self._pending
 
     def settle(self) -> None:
-        """Считать смену обработанной раньше срока (ранний OCR): «settled» по ней уже не придёт."""
+        """Treat the change as handled early (early OCR): no "settled" will follow for it."""
         self._pending = False
 
     def _differs(self, a: Signature, b: Signature) -> bool:

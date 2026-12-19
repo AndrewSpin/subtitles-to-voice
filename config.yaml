@@ -48,7 +48,7 @@ app:
   reconnect_delay_sec: 2.0   # пауза перед переподключением камеры/карты после обрыва
   finish_wait_sec: 3.0       # в конце прогона подождать, пока озвучка доиграет последние реплики
   debug_every_sec: 2.0       # --debug-dir: снимок кадра раз в столько секунд
-  # record_max_minutes: 20    # --record: запись потока останавливается через столько минут (программа работает дальше); 0 — без предела
+  # record_max_minutes: 20    # --record stops after this many minutes (the program keeps running); 0 = no limit
 
 voicelab:                    # страница голосов (voices.bat)
   port: 8092
@@ -92,7 +92,7 @@ vision:
   decode_roi: true
   full_frame_every: 15
   ocr_threads: 2            # потоки OCR (-1 — все ядра: занимало весь процессор, синтезу речи не оставалось)
-  # early_ocr: false         # ранний OCR: читать строки уже после early_ocr_min_stable кадров без изменений и вернуть субтитр, когда текст двух кадров подряд совпал (не ждать stable_frames); ускоряет «устоялось», нужен замер на записи (tools/replay_compare.py)
+  # early_ocr: false         # read lines after early_ocr_min_stable unchanged frames and return the subtitle as soon as two frames in a row give the same text (do not wait for stable_frames); needs measuring on a recording (tools/replay_compare.py)
   # early_ocr_min_stable: 1
   # max_fps: 0              # предел кадров/с; 15–30 замедляют реакцию на смену субтитра и теряют реплики
 

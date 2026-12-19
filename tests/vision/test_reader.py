@@ -54,7 +54,7 @@ def test_video_source_reads_frames(tmp_path):
     assert len(frames) == 5 and frames[1][1] == pytest.approx(0.1)
 
 
-# --- ранний OCR ---
+# --- early OCR ---
 
 def reader_with(rec, **kw):
     from subreader.vision.reader import SubtitleReader
@@ -80,10 +80,10 @@ def test_early_ocr_off_is_as_before(rec):
 def test_early_ocr_returns_on_min_stable_plus_one(rec, min_stable):
     r = reader_with(rec, early_ocr=True, early_ocr_min_stable=min_stable)
     i, got = first_result(r, [load("t52.75")] * 10)
-    assert i == min_stable + 1  # раньше stable_frames (3)
+    assert i == min_stable + 1  # earlier than stable_frames (3)
     assert got.text.startswith("Лусия: Я видела") and got.t_changed == 0
     assert got.ocr_attempts == 2 and r.ocr_runs == 2
-    # тот же субтитр повторно не отдаётся
+    # the same subtitle is not returned again
     assert [x for x in (r.process(load("t52.75"), 1 + k / 30) for k in range(8)) if x] == []
 
 
@@ -100,8 +100,8 @@ def test_early_ocr_changing_text_not_returned_before_match(rec):
     def run(frames):
         return [i for i, fr in enumerate(frames) if r.process(fr, i / 30)]
 
-    # субтитр сменился, не успев повториться два кадра подряд: первый не возвращается вовсе
+    # the subtitle changed before repeating on two frames in a row: the first one is never returned
     assert run([a, a, b, b, b, b]) == [4]
     r2 = reader_with(rec, early_ocr=True)
     got = [i for i, fr in enumerate([a, a, a, b, b, b, b]) if r2.process(fr, i / 30)]
-    assert got == [2, 5]  # каждый — на втором одинаковом OCR после своей смены
+    assert got == [2, 5]  # each one on the second identical OCR after its change

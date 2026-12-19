@@ -1,9 +1,9 @@
-"""Запись потока JPEG-кадров как есть (без перекодирования) в mkv: --record ПУТЬ.mkv.
+"""Records the JPEG frame stream as is (no re-encoding) into mkv: --record PATH.mkv.
 
-Пакеты MJPEG кладутся в контейнер Matroska в тех же байтах, время кадра — момент приёма
-(perf_counter, мс от первого кадра), частота переменная. Запись идёт в своём потоке через
-очередь: поток приёма и главный цикл диск не ждут; очередь переполнена — пакет выбрасывается
-и считается. Читает такой файл VideoFileSource (время из pts).
+MJPEG packets go into a Matroska container byte for byte; frame time is the receive moment
+(perf_counter, ms from the first frame), so the frame rate is variable. Writing runs in its own
+thread through a queue: the receiver thread and the main loop never wait for the disk; when the
+queue is full the packet is dropped and counted. VideoFileSource reads such a file (time from pts).
 """
 
 import queue
@@ -16,7 +16,7 @@ TIME_BASE = Fraction(1, 1000)
 
 
 def jpeg_size(data: bytes) -> tuple[int, int] | None:
-    """(ширина, высота) из заголовка JPEG (маркер SOFn) или None."""
+    """(width, height) from the JPEG header (SOFn marker) or None."""
     i, n = 2, len(data)
     while i + 9 < n:
         if data[i] != 0xFF:
@@ -34,7 +34,7 @@ def jpeg_size(data: bytes) -> tuple[int, int] | None:
 
 
 class StreamRecorder:
-    """write(jpeg, t) — из любого потока, не блокирует. close() — дописать очередь и закрыть файл."""
+    """write(jpeg, t): any thread, never blocks. close(): flush the queue and close the file."""
 
     def __init__(self, path: str | Path, max_minutes: float = 20.0, queue_size: int = 600, log=print):
         self.path = Path(path)
@@ -62,7 +62,7 @@ class StreamRecorder:
             try:
                 self._q.put_nowait(None)
             except queue.Full:
-                pass  # close() допишет сам
+                pass  # close() will finish it
             self.log(f"Запись остановлена: достигнут предел {self.max_sec / 60:g} мин (app.record_max_minutes). "
                      "Программа работает дальше.")
             return
@@ -83,7 +83,7 @@ class StreamRecorder:
         self._out = av.open(str(self.path), "w", format="matroska")
         s = self._out.add_stream("mjpeg")
         s.width, s.height = size
-        s.pix_fmt = "yuvj420p"  # без него кодек не открывается; сами пакеты не перекодируются
+        s.pix_fmt = "yuvj420p"  # the codec will not open without it; packets themselves are not re-encoded
         s.time_base = TIME_BASE
         self._stream = s
 
@@ -105,14 +105,14 @@ class StreamRecorder:
                 self._out.mux(pkt)
                 self.written += 1
                 self.bytes += len(data)
-                if self.written == 120:  # две секунды при 60 кадр/с: оценка объёма по факту
+                if self.written == 120:  # two seconds at 60 fps: size estimate from real data
                     rate = self.bytes / max(pts, 1) * 1000
                     self.log(f"Запись: ~{rate / 1e6:.1f} МБ/с"
                              + (f", за {self.max_sec / 60:g} мин ≈ {rate * self.max_sec / 1e9:.1f} ГБ" if self.max_sec else ""))
-        except Exception as e:  # noqa: BLE001 — диск или формат: запись прекращается, программа работает
+        except Exception as e:  # noqa: BLE001 - disk or format error: recording stops, the program keeps running
             self.log(f"Запись остановлена из-за ошибки: {type(e).__name__}: {e}")
             self.dropped += self._q.qsize()
-            while not self._q.empty():  # дальше только выбрасываем, не копя память
+            while not self._q.empty():  # from now on just drop, do not accumulate memory
                 self._q.get_nowait()
             self.stopped_by_limit = True
         finally:

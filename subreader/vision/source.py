@@ -14,7 +14,7 @@ class VideoFileSource:
         self.realtime = realtime
 
     def _frames(self) -> Iterator[tuple[np.ndarray, float]]:
-        """mkv (в том числе запись --record): время кадра — из pts, частота переменная. Время от 0."""
+        """mkv (including --record files): frame time comes from pts, the frame rate is variable. Time starts at 0."""
         import av
 
         with av.open(self.path) as c:

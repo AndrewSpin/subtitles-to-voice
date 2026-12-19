@@ -18,8 +18,8 @@ class RawSubtitle:
     text: str          # строки текста через "\n", в порядке чтения
     t_changed: float   # t кадра, где впервые заметили изменение
     t_settled: float   # t кадра, где субтитр признан устоявшимся
-    ocr_ms: float      # время последнего OCR
-    ocr_attempts: int = 1  # сколько раз читали строки до этого субтитра (ранний OCR: может быть больше 1)
+    ocr_ms: float      # time of the last OCR
+    ocr_attempts: int = 1  # how many times the lines were read for this subtitle (early OCR: may exceed 1)
 
 
 class SubtitleReader:
@@ -35,8 +35,8 @@ class SubtitleReader:
             detector = TextDetector(cfg, getattr(recognizer, "engine", None))
         self.text_detector = detector
         self.detector = ChangeDetector(cfg)
-        self.ocr_runs = 0  # все запуски OCR (при раннем OCR — и пробные)
-        self._early_prev: list[str] | None = None  # строки (strip) прошлого пробного OCR этой смены
+        self.ocr_runs = 0  # all OCR runs (with early OCR, trial ones too)
+        self._early_prev: list[str] | None = None  # stripped lines of the previous trial OCR of this change
         self._attempts = 0
         self._t_changed: float | None = None
         self.last_boxes: list[Box] = []  # рамки строк последнего кадра (для окна предпросмотра)
@@ -79,7 +79,7 @@ class SubtitleReader:
         texts, ocr_ms = self._read(region, lines)
         same = [x.strip() for x in texts]
         if early and not (same and same == self._early_prev):
-            self._early_prev = same  # ждём совпадения со следующим кадром (или settled)
+            self._early_prev = same  # wait for a match on the next frame (or settled)
             return None
         if early:
             self.detector.settle()

@@ -1,6 +1,6 @@
 # Модуль озвучки (`subreader.speech`)
 
-Получает готовые реплики и озвучивает их голосом нужного пола через колонки ПК с минимальной задержкой. Объединяет модули `voice_resolver`, `tts` и `playback` из [architecture.md](architecture.md) (§2.9–2.11). Движок — `speech.engine`: `qwen` (основной с 14.12.2026) — Qwen3-TTS через сервер CrispASR на видеокарте, звук потоком, темп без изменения высоты; Silero `v5_6_ru` на CPU — пока Qwen грузится и при его сбое. `silero` — только Silero. Подробности Qwen — [qwen-tts-plan.md](qwen-tts-plan.md).
+Получает готовые реплики и озвучивает их голосом нужного пола через колонки ПК с минимальной задержкой. Пакет `subreader.speech` в [architecture.md](architecture.md). Движок — `speech.engine`: `qwen` (основной с 14.12.2026) — Qwen3-TTS через сервер CrispASR на видеокарте, звук потоком, темп без изменения высоты; Silero `v5_6_ru` на CPU — пока Qwen грузится и при его сбое. `silero` — только Silero. Подробности Qwen — [qwen-tts-plan.md](qwen-tts-plan.md).
 
 **Граница ответственности:**
 

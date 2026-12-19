@@ -5,7 +5,7 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 from .engine import QueuePolicy
-from .qwen import QwenConfig
+from .qwen_config import QwenConfig
 
 _LOCAL = "%LOCALAPPDATA%/sub-reader"
 

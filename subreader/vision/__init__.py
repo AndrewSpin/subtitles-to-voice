@@ -1,4 +1,4 @@
-"""Зрение: кадры видео -> сырой текст субтитров. План: docs/vision-plan.md."""
+"""Зрение: кадры видео -> сырой текст субтитров. План: docs/archive/vision-plan.md."""
 
 from .config import VisionConfig
 from .reader import RawSubtitle, SubtitleReader

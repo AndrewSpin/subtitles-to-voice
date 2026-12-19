@@ -7,7 +7,18 @@ import numpy as np
 
 from .box import Box
 from .config import VisionConfig
-from .lines import text_mask
+
+
+def text_mask(box_crop: np.ndarray, cfg: VisionConfig | None = None) -> np.ndarray:
+    """Булева маска текста: пиксели заметно ярче фона, любого оттенка
+    (имя говорящего цветное, поэтому по цвету не отбираем)."""
+    cfg = cfg or VisionConfig()
+    v = cv2.cvtColor(box_crop, cv2.COLOR_BGR2HSV)[..., 2]
+    # местный фон: «открытие» стирает тонкие яркие штрихи букв и оставляет фон
+    # с его градиентом и пятнами (сквозь плашку на камере просвечивает сцена)
+    k = cfg.text_bg_kernel
+    background = cv2.morphologyEx(v, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (k, k)))
+    return (v.astype(np.int16) - background) > cfg.text_over_median
 
 
 class Signature(NamedTuple):

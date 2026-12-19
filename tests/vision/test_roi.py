@@ -37,7 +37,7 @@ def test_box_outside_roi_ignored():
 
 
 def test_box_inside_roi_found_in_full_frame_coordinates():
-    cfg = VisionConfig.from_dict({"roi": [0.05, 0.6, 0.95, 0.9], "deskew": False})
+    cfg = VisionConfig.from_dict({"roi": [0.05, 0.6, 0.95, 0.9]})
     r = SubtitleReader(cfg, NoOcr())
     frame = cv2.imread(str(FRAMES / "t52.75.jpg"))
     out = [r.process(frame, i / 30) for i in range(6)]
@@ -50,7 +50,7 @@ def test_box_inside_roi_found_in_full_frame_coordinates():
 
 def test_roi_ignores_search_from():
     # область целиком выше search_from (0.5): поиск идёт по всей области
-    cfg = VisionConfig.from_dict({"roi": [0.0, 0.62, 1.0, 0.9], "search_from": 0.9, "deskew": False})
+    cfg = VisionConfig.from_dict({"roi": [0.0, 0.62, 1.0, 0.9], "search_from": 0.9})
     r = SubtitleReader(cfg, NoOcr())
     r.process(cv2.imread(str(FRAMES / "t52.75.jpg")), 0.0)
     assert len(r.last_boxes) == 2  # две строки субтитра

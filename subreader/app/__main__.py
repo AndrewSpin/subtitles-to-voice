@@ -57,6 +57,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--no-game-audio", action="store_true", help="capture: не выводить звук игры на колонки")
     ap.add_argument("--fast", action="store_true", help="файл: без реального темпа видео")
     ap.add_argument("--show", action="store_true", help="окно предпросмотра")
+    ap.add_argument("--record", metavar="ПУТЬ.mkv", help="capture/ipcam: писать поток JPEG как есть в mkv (потом: python -m subreader.app ПУТЬ.mkv --fast)")
     ap.add_argument("--debug-dir", help="сохранять сюда кадры (раз в 2 с и при каждом OCR)")
     ap.add_argument("--roi", type=_roi_arg, help="область поиска субтитров: x0,y0,x1,y1 (доли кадра)")
     ap.add_argument("--list-cameras", action="store_true", help="показать камеры телефона и выйти")
@@ -64,6 +65,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     a = ap.parse_args(argv)
     if not a.source and not a.list_cameras and not a.list_devices:
         ap.error("укажите capture, camera, ipcam или путь к видео")
+    if a.record and a.source not in ("capture", "ipcam"):
+        ap.error("--record работает только с capture и ipcam")
     return a
 
 
@@ -89,17 +92,21 @@ LIVE_SOURCES = ("capture", "camera", "ipcam")
 
 
 def make_source(source: str, camera_cfg: CameraConfig, fast: bool, ipcam_cfg=None, max_fps: float = 0.0,
-                capture_cfg=None, decoder=None):
+                capture_cfg=None, decoder=None, recorder=None):
     if source == "capture":
         from subreader.vision.capture import CaptureConfig, CaptureSource
 
-        return CaptureSource(capture_cfg or CaptureConfig(), log=lambda m: print(m, flush=True), max_fps=max_fps,
-                             decoder=decoder)
+        src = CaptureSource(capture_cfg or CaptureConfig(), log=lambda m: print(m, flush=True), max_fps=max_fps,
+                            decoder=decoder)
+        src.recorder = recorder
+        return src
     if source == "ipcam":
         from subreader.vision.ipcam import IpCamConfig, IpCamSource
 
-        return IpCamSource(ipcam_cfg or IpCamConfig(), log=lambda m: print(m, flush=True), max_fps=max_fps,
-                           decoder=decoder)
+        src = IpCamSource(ipcam_cfg or IpCamConfig(), log=lambda m: print(m, flush=True), max_fps=max_fps,
+                          decoder=decoder)
+        src.recorder = recorder
+        return src
     if source == "camera":
         return ScrcpyCameraSource(camera_cfg, log=lambda m: print(m, flush=True))
     return VideoFileSource(source, realtime=not fast)
@@ -338,8 +345,15 @@ def main(argv: list[str] | None = None) -> None:
         print("Распаковка кадра: только область поиска (libjpeg-turbo)", flush=True)
         if vision_cfg.roi is not None:  # иначе первый кадр целиком: на нём выделяют область
             decoder.roi = decode_area(vision_cfg)
+    recorder = None
+    if args.record:
+        from subreader.vision.record import StreamRecorder
+
+        recorder = StreamRecorder(args.record, app_cfg.record_max_minutes, log=lambda m: print(m, flush=True))
+        print(f"Запись потока: {args.record} (JPEG как есть, ~60 кадр/с; объём по факту покажу через пару секунд, "
+              f"предел {app_cfg.record_max_minutes:g} мин)", flush=True)
     source = limit_fps(reconnecting(lambda: make_source(args.source, camera_cfg, args.fast, ipcam_cfg,
-                                                        vision_cfg.max_fps, capture_cfg, decoder),
+                                                        vision_cfg.max_fps, capture_cfg, decoder, recorder),
                                     log=lambda m: print(m, flush=True), delay=app_cfg.reconnect_delay_sec),
                       vision_cfg.max_fps)
     if live:
@@ -393,6 +407,8 @@ def main(argv: list[str] | None = None) -> None:
         print(f"Ошибка: {e}", flush=True)
     finally:
         source.close()
+        if recorder is not None:
+            recorder.close()
         if game_audio is not None:
             game_audio.stop()
         if args.show:

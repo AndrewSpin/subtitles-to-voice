@@ -28,6 +28,7 @@ class LatestJpegSource:
         self._idx = 0
         self._given = 0
         self._closed = False
+        self.recorder = None  # StreamRecorder (--record): пишет пакеты как есть, из потока приёма
 
     def start(self) -> None:
         raise NotImplementedError
@@ -36,6 +37,8 @@ class LatestJpegSource:
         raise NotImplementedError
 
     def _publish(self, data: bytes, t: float, count: int = 1) -> None:
+        if self.recorder is not None:
+            self.recorder.write(data, t)
         with self._cond:
             self._latest = (data, t)
             self._idx += count

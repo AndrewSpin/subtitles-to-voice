@@ -79,6 +79,9 @@ class QwenConfig:
     trim_min_ahead_sec: float = 0.6
     startup_timeout_sec: float = 300.0   # загрузка модели при первом запуске ~1 мин
     request_timeout_sec: float = 5.0     # нет звука дольше — ошибка, фраза уходит в Silero
+    probe_timeout_sec: float = 2.0       # проверка, отвечает ли сервер (/v1/models)
+    warmup_timeout_sec: float = 60.0     # прогрев одного голоса при старте (первый запрос к клону медленный)
+    port_release_sec: float = 10.0       # сколько ждать освобождения порта после закрытия старого сервера
     default_voice: str = "m_tovarisch_s"
     # пулы голосов-клонов (имена образцов); можно и со сдвигом высоты: «m_tovarisch-2» (split_voice)
     # выбраны пользователем на слух 15.12.2026; *_s — образцы, укороченные до ~5–6 с (быстрее

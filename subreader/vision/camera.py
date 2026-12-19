@@ -31,6 +31,9 @@ class CameraConfig:
     camera_fps: int = 60
     video_bit_rate: int = 8_000_000
     port: int = 27183                    # локальный порт для adb forward
+    adb_timeout_sec: float = 30.0        # предел одной команды adb
+    connect_timeout_sec: float = 15.0    # сервер scrcpy должен прислать первый кадр за столько
+    frame_timeout_sec: float = 5.0       # камера молчит дольше — обрыв, переподключение
 
     @property
     def adb(self) -> str:
@@ -183,7 +186,7 @@ class ScrcpyCameraSource:
         self._rx: FrameReceiver | None = None
 
     def _adb(self, *args: str, check: bool = True) -> str:
-        res = subprocess.run([self.cfg.adb, *args], capture_output=True, text=True, timeout=30)
+        res = subprocess.run([self.cfg.adb, *args], capture_output=True, text=True, timeout=self.cfg.adb_timeout_sec)
         if check and res.returncode != 0:
             raise RuntimeError(f"adb {' '.join(args)}: {res.stderr.strip() or res.stdout.strip()}")
         return res.stdout.strip()
@@ -211,7 +214,7 @@ class ScrcpyCameraSource:
 
     def _connect(self) -> tuple[np.ndarray, float]:
         """Сервер поднимается не сразу: adb forward принимает соединение и тут же рвёт его, пока сервер не готов."""
-        deadline = time.perf_counter() + 15
+        deadline = time.perf_counter() + self.cfg.connect_timeout_sec
         while time.perf_counter() < deadline:
             if self._proc and self._proc.poll() is not None:
                 raise RuntimeError("Сервер scrcpy на телефоне завершился, см. сообщения [scrcpy] выше")
@@ -229,19 +232,19 @@ class ScrcpyCameraSource:
                 return first
             rx.stop()
             time.sleep(0.3)
-        raise TimeoutError("Камера не прислала ни одного кадра за 15 с")
+        raise TimeoutError(f"Камера не прислала ни одного кадра за {self.cfg.connect_timeout_sec:g} с")
 
     def __iter__(self) -> Iterator[tuple[np.ndarray, float]]:
         self.start()
         try:
             yield self._connect()
             while True:
-                item = self._rx.get(timeout=5)
+                item = self._rx.get(timeout=self.cfg.frame_timeout_sec)
                 if item is None:
                     if self._rx.closed:
                         self.log("Поток с камеры оборвался")
                     else:
-                        self.log("Камера молчит 5 с")
+                        self.log(f"Камера молчит {self.cfg.frame_timeout_sec:g} с")
                     return
                 yield item
         finally:

@@ -22,6 +22,7 @@ class IpCamConfig:
     # применяются при каждом подключении, по порядку (manual_sensor — до exposure_ns/iso)
     settings: dict = field(default_factory=dict)
     connect_timeout: float = 5.0
+    silence_timeout_sec: float = 5.0   # камера молчит (нет кадров) дольше — обрыв, переподключение
 
     @classmethod
     def from_dict(cls, d: dict | None) -> "IpCamConfig":
@@ -33,6 +34,8 @@ class IpCamConfig:
             c.settings = dict(d["settings"])
         if "connect_timeout" in d:
             c.connect_timeout = float(d["connect_timeout"])
+        if "silence_timeout_sec" in d:
+            c.silence_timeout_sec = float(d["silence_timeout_sec"])
         return c
 
     @classmethod
@@ -81,7 +84,7 @@ class IpCamSource(LatestJpegSource):
     name = "IP Webcam"
 
     def __init__(self, cfg: IpCamConfig, log=print, max_fps: float = 0.0, decoder=None):
-        super().__init__(log=log, max_fps=max_fps, decoder=decoder)
+        super().__init__(log=log, max_fps=max_fps, silence_timeout=cfg.silence_timeout_sec, decoder=decoder)
         self.cfg = cfg
         self._resp = None
         self._thread: threading.Thread | None = None

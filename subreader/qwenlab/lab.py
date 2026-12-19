@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
+from subreader.qwenlab.config import QwenLabConfig
 from subreader.speech.qwen import QWEN_RATE
 from subreader.speech.tempo import PauseTrimmer, TempoStream
 
@@ -127,13 +128,15 @@ def request_body(p: dict, kind: str) -> dict:
 
 
 class Lab:
-    def __init__(self, root: Path, data_dir: Path, port: int = 8093):
+    def __init__(self, root: Path, data_dir: Path, port: int = 8093, cfg: QwenLabConfig | None = None):
+        self.cfg = cfg or QwenLabConfig()
         self.root = root                      # корень проекта: voice_picks.yaml, data/voices
         self.dir = data_dir                   # %LOCALAPPDATA%/sub-reader/qwenlab
         self.takes = data_dir / "takes"
         self.voices = data_dir / "voices"     # образцы для клонирования: <имя>.wav + <имя>.txt
         self.picks_file = root / "voice_picks.yaml"
-        self.server = CrispServer(port, self.voices, data_dir / "server.log")
+        self.server = CrispServer(port, self.voices, data_dir / "server.log",
+                                  start_timeout_sec=self.cfg.server_start_timeout_sec)
         self.lock = threading.Lock()          # сервер — по одному запросу
         self.takes.mkdir(parents=True, exist_ok=True)
         self.import_bundled_voices()
@@ -199,7 +202,7 @@ class Lab:
         exe = Path(self.server.exe)
         r = subprocess.run([str(exe), "--backend", "qwen3", "-m", "auto", "--auto-download", "-l", "ru",
                             "-nt", "-np", "-f", str(p)], cwd=str(exe.parent), capture_output=True,
-                           timeout=600, **_no_window())
+                           timeout=self.cfg.transcribe_timeout_sec, **_no_window())
         text = " ".join(line.strip() for line in r.stdout.decode("utf-8", "replace").splitlines()
                         if line.strip())
         if r.returncode != 0 or not text:
@@ -243,7 +246,7 @@ class Lab:
             # сбой другого рода: модель договорила кусок и дальше генерирует тишину до предела кадров
             watch = SilenceWatch()
             try:
-                with urllib.request.urlopen(req, timeout=300) as r:
+                with urllib.request.urlopen(req, timeout=self.cfg.request_timeout_sec) as r:
                     while b := r.read1(8192):
                         if first is None:
                             first = time.perf_counter() - t0

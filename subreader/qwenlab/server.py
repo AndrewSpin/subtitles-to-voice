@@ -80,6 +80,7 @@ class CrispServer:
     options: ServerOptions = field(default_factory=ServerOptions)
     state: str = "stopped"          # stopped | loading | ready | error
     error: str = ""
+    start_timeout_sec: float = 1800.0  # сколько ждать готовности (с докачкой модели)
 
     def __post_init__(self):
         self._proc: subprocess.Popen | None = None
@@ -160,7 +161,7 @@ class CrispServer:
                 if gen == self._gen:
                     self.state = "ready"
                 return
-            if time.monotonic() - t0 > 1800:  # с докачкой модели
-                self.state, self.error = "error", "сервер не поднялся за 30 мин"
+            if time.monotonic() - t0 > self.start_timeout_sec:
+                self.state, self.error = "error", f"сервер не поднялся за {self.start_timeout_sec / 60:.0f} мин"
                 return
             time.sleep(1)

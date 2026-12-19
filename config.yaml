@@ -6,6 +6,7 @@ capture:
   device: "USB Video"
   size: 1920x1080
   fps: 60
+  silence_timeout_sec: 5.0   # нет кадров дольше — обрыв, программа переподключается
 
 game_audio:
   # Звук приставки с карты захвата → колонки ПК (только при capture). WASAPI, без «Прослушивать» в Windows.
@@ -25,6 +26,9 @@ camera:
   camera_size: 1920x1080    # должно быть в списке --list-cameras
   camera_fps: 60            # если телефон не даёт 60 — поставить 30
   video_bit_rate: 8000000
+  # adb_timeout_sec: 30      # предел одной команды adb
+  # connect_timeout_sec: 15  # первый кадр от сервера scrcpy должен прийти за столько
+  # frame_timeout_sec: 5     # камера молчит дольше — обрыв, переподключение
 
 ipcam:
   # Камера через приложение IP Webcam (python -m subreader.app ipcam): MJPEG по Wi-Fi.
@@ -37,6 +41,25 @@ ipcam:
     manual_sensor: "on"       # ручная экспозиция (до exposure_ns и iso)
     exposure_ns: 16071400     # 16,1 мс = период 60 Гц: без полос от подсветки телевизора
     iso: 87                   # белый текст почти не пересвечен
+  # connect_timeout: 5.0      # предел HTTP-запроса к камере, с
+  # silence_timeout_sec: 5.0  # нет кадров дольше — обрыв, переподключение
+
+app:
+  reconnect_delay_sec: 2.0   # пауза перед переподключением камеры/карты после обрыва
+  finish_wait_sec: 3.0       # в конце прогона подождать, пока озвучка доиграет последние реплики
+  debug_every_sec: 2.0       # --debug-dir: снимок кадра раз в столько секунд
+
+voicelab:                    # страница голосов (voices.bat)
+  port: 8092
+  samples_dir: "%LOCALAPPDATA%/sub-reader/voice_samples"   # кэш образцов голосов
+
+qwenlab:                     # песочница Qwen (playground.bat)
+  port: 8094                 # страница песочницы
+  server_port: 8093          # её собственный сервер CrispASR (сервер программы — speech.qwen.port, 8091)
+  data_dir: "%LOCALAPPDATA%/sub-reader/qwenlab"   # дубли, образцы клонов, журнал сервера
+  server_start_timeout_sec: 1800   # ждать готовности сервера (с докачкой модели)
+  request_timeout_sec: 300         # предел ожидания ответа на запрос синтеза
+  transcribe_timeout_sec: 600      # предел распознавания текста образца
 
 vision:
   # Строки текста ищет нейросетевой детектор RapidOCR — цвет плашки не используется
@@ -97,6 +120,9 @@ speech:
   #   default_voice: m_tovarisch_s
   #   rate_normal: "120%"   # темп Qwen точный (×1,2); fast/xfast при отставании — 135% / 150%
   #   port: 8091            # сервер поднимается сам, если не отвечает; его окно остаётся после выхода
+  #   probe_timeout_sec: 2.0    # проверка, отвечает ли сервер
+  #   warmup_timeout_sec: 60.0  # прогрев одного голоса при старте
+  #   port_release_sec: 10.0    # ждать освобождения порта после закрытия старого сервера
   queue:
     # Темп речи. Silero применяет проценты ступенчато (замер):
     # 130% ≈ ×1,22 · 160% ≈ ×1,61 · 175% ≈ ×1,70. Точно ×1,25 модель не даёт.

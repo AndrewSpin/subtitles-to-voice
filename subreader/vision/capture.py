@@ -22,6 +22,7 @@ class CaptureConfig:
     device: str = "USB Video"   # имя DirectShow-устройства (--list-devices)
     size: str = "1920x1080"
     fps: int = 60
+    silence_timeout_sec: float = 5.0   # карта молчит (нет кадров) дольше — обрыв, переподключение
 
     @classmethod
     def from_dict(cls, d: dict | None) -> "CaptureConfig":
@@ -33,6 +34,8 @@ class CaptureConfig:
             c.size = str(d["size"])
         if "fps" in d:
             c.fps = int(d["fps"])
+        if "silence_timeout_sec" in d:
+            c.silence_timeout_sec = float(d["silence_timeout_sec"])
         return c
 
     @classmethod
@@ -88,7 +91,7 @@ class CaptureSource(LatestJpegSource):
     name = "Карта захвата"
 
     def __init__(self, cfg: CaptureConfig, log=print, max_fps: float = 0.0, opener=DshowReader, decoder=None):
-        super().__init__(log=log, max_fps=max_fps, decoder=decoder)
+        super().__init__(log=log, max_fps=max_fps, silence_timeout=cfg.silence_timeout_sec, decoder=decoder)
         self.cfg = cfg
         self._opener = opener
         self._reader = None

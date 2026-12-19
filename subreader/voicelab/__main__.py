@@ -1,8 +1,8 @@
 """Страница голосов: прослушать голоса Qwen, назначить персонажам голос и манеру речи.
 
-    python -m subreader.voicelab [config.yaml] [--port 8092]
+    python -m subreader.voicelab [config.yaml] [--port N]
 
-Открывает браузер на http://127.0.0.1:8092. Персонажи сохраняются в characters.yaml
+Открывает браузер на http://127.0.0.1:<voicelab.port, 8092>. Персонажи сохраняются в characters.yaml
 (рядом с config.yaml); приложение берёт их при запуске. Образцы голосов кэшируются
 в %LOCALAPPDATA%/sub-reader/voice_samples.
 """
@@ -23,11 +23,11 @@ import numpy as np
 
 from subreader.speech import characters
 from subreader.speech.config import SpeechConfig
+from subreader.voicelab.config import VoicelabConfig
 from subreader.speech.qwen import FEMALE_VOICES, MALE_VOICES, QWEN_RATE, QwenTts, split_voice, voice_gender
 
 SAMPLE_TEXT = "Ты правда думаешь, что я тебе поверю? Ладно. Встретимся у ворот через десять минут."
 PAGE = Path(__file__).with_name("page.html")
-SAMPLES = Path(os.path.expandvars("%LOCALAPPDATA%/sub-reader/voice_samples"))
 
 
 def to_wav(audio: np.ndarray, rate: int) -> bytes:
@@ -45,6 +45,8 @@ class Lab:
     def __init__(self, config_path: Path):
         self.config_path = config_path
         self.cfg = SpeechConfig.from_yaml(config_path)
+        self.lab_cfg = VoicelabConfig.from_yaml(config_path)
+        self.samples = Path(self.lab_cfg.samples_dir)
         self.chars_path = self.cfg.characters_path(config_path.parent) or config_path.parent / "characters.yaml"
         self.tts = QwenTts(self.cfg.qwen, sample_rate=QWEN_RATE, log=lambda m: print(m, flush=True))
         self.lock = threading.Lock()  # сервер CrispASR — по одному запросу
@@ -73,11 +75,11 @@ class Lab:
     def sample(self, voice: str) -> bytes:
         # в имени — хэш общего стиля: сменили стиль — образцы синтезируются заново
         tag = hashlib.md5(f"{self.cfg.qwen.instructions}|{self.cfg.qwen.server_args}".encode()).hexdigest()[:6]
-        f = SAMPLES / f"{voice}_{tag}.wav"
+        f = self.samples / f"{voice}_{tag}.wav"
         if f.is_file():
             return f.read_bytes()
         data = self.say(SAMPLE_TEXT, voice, None)
-        SAMPLES.mkdir(parents=True, exist_ok=True)
+        self.samples.mkdir(parents=True, exist_ok=True)
         f.write_bytes(data)
         return data
 
@@ -178,24 +180,25 @@ def make_handler(lab: Lab):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("config", nargs="?", default="config.yaml")
-    ap.add_argument("--port", type=int, default=8092)
+    ap.add_argument("--port", type=int, help="порт страницы (по умолчанию voicelab.port из config.yaml)")
     ap.add_argument("--no-browser", action="store_true")
     a = ap.parse_args()
     lab = Lab(Path(a.config).resolve())
+    port = a.port or lab.lab_cfg.port
     lab.tts.start_async()
     threading.Thread(target=lab.prepare_samples, name="samples", daemon=True).start()
     # без повторного использования адреса: под Windows оно позволяет второму экземпляру
     # занять тот же порт, и запросы уходят то одному, то другому
     ThreadingHTTPServer.allow_reuse_address = False
     try:
-        httpd = ThreadingHTTPServer(("127.0.0.1", a.port), make_handler(lab))
+        httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(lab))
     except OSError:
-        url = f"http://127.0.0.1:{a.port}"
-        print(f"Порт {a.port} занят — страница голосов, видимо, уже запущена: {url}", flush=True)
+        url = f"http://127.0.0.1:{port}"
+        print(f"Порт {port} занят — страница голосов, видимо, уже запущена: {url}", flush=True)
         if not a.no_browser:
             webbrowser.open(url)
         return
-    url = f"http://127.0.0.1:{a.port}"
+    url = f"http://127.0.0.1:{port}"
     print(f"Страница голосов: {url}  (Ctrl+C — выход). Персонажи: {lab.chars_path}", flush=True)
     if not a.no_browser:
         webbrowser.open(url)

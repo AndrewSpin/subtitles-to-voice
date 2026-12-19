@@ -25,6 +25,7 @@ import time
 import cv2
 import numpy as np
 
+from subreader.app.config import AppConfig
 from subreader.app.metrics import LatencyTracker
 from subreader.speech import SpeechConfig
 from subreader.text import TextConfig, build_processor
@@ -308,6 +309,7 @@ def main(argv: list[str] | None = None) -> None:
 
     capture_cfg = CaptureConfig.from_yaml(args.config)
 
+    app_cfg = AppConfig.from_yaml(args.config)
     vision_cfg = VisionConfig.from_yaml(args.config)
     vision_cfg.roi = args.roi  # область только на этот запуск, из config.yaml не берётся
     speech_cfg = SpeechConfig.from_yaml(args.config)
@@ -338,13 +340,14 @@ def main(argv: list[str] | None = None) -> None:
             decoder.roi = decode_area(vision_cfg)
     source = limit_fps(reconnecting(lambda: make_source(args.source, camera_cfg, args.fast, ipcam_cfg,
                                                         vision_cfg.max_fps, capture_cfg, decoder),
-                                    log=lambda m: print(m, flush=True)), vision_cfg.max_fps)
+                                    log=lambda m: print(m, flush=True), delay=app_cfg.reconnect_delay_sec),
+                      vision_cfg.max_fps)
     if live:
         print(f"Подключаюсь к источнику {args.source}...", flush=True)
     else:
         print(f"Читаю {args.source} ({'как можно быстрее' if args.fast else 'в реальном темпе'}).", flush=True)
 
-    debug = DebugSaver(args.debug_dir) if args.debug_dir else None
+    debug = DebugSaver(args.debug_dir, app_cfg.debug_every_sec) if args.debug_dir else None
     frames = 0
     n_utt = 0
     proc_total = 0.0
@@ -382,7 +385,7 @@ def main(argv: list[str] | None = None) -> None:
                     set_roi(ask_roi(frame, reader.cfg.roi))
             tracker.report_ready()
         if engine is not None and tracker.pending:
-            time.sleep(3.0)  # дать озвучке дойти до конца
+            time.sleep(app_cfg.finish_wait_sec)  # дать озвучке дойти до конца
             tracker.report_rest()
     except KeyboardInterrupt:
         pass

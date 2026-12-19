@@ -1,6 +1,6 @@
 """Песочница Qwen3-TTS: все настройки голоса, клонирование, выбор голосов в voice_picks.yaml.
 
-    python -m subreader.qwenlab [--port 8094] [--server-port 8093] [--no-browser]
+    python -m subreader.qwenlab [--config config.yaml] [--port N] [--server-port N] [--no-browser]
 
 Свой сервер CrispASR на --server-port (сервер программы на 8091 не трогает). Дубли хранятся
 в %LOCALAPPDATA%/sub-reader/qwenlab/takes, образцы для клонирования — в .../qwenlab/voices.
@@ -9,7 +9,6 @@
 import argparse
 import atexit
 import json
-import os
 import re
 import subprocess
 import webbrowser
@@ -17,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from .config import QwenLabConfig
 from .lab import Lab, _no_window
 
 PAGE = Path(__file__).with_name("page.html")
@@ -80,7 +80,7 @@ def make_handler(lab: Lab):
                 "/api/synth": lambda: self._json(lab.synth(b)),
                 "/api/restart": lambda: (lab.restart(b), ok()),
                 "/api/stop": lambda: (lab.server.stop(), ok()),
-                "/api/stop_app_server": lambda: self._json({"message": stop_port_owner(8091)}),
+                "/api/stop_app_server": lambda: self._json({"message": stop_port_owner(lab.cfg.app_server_port)}),
                 "/api/pick": lambda: (lab.pick(b["id"], b.get("name", ""), b.get("note", "")), ok()),
                 "/api/unpick": lambda: (lab.unpick(b["id"]), ok()),
                 "/api/delete_take": lambda: (lab.delete_take(b["id"]), ok()),
@@ -102,10 +102,14 @@ def make_handler(lab: Lab):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port", type=int, default=8094)
-    ap.add_argument("--server-port", type=int, default=8093)
+    ap.add_argument("--config", default="config.yaml")
+    ap.add_argument("--port", type=int, help="порт страницы (по умолчанию qwenlab.port из config.yaml)")
+    ap.add_argument("--server-port", type=int, help="порт сервера песочницы (по умолчанию qwenlab.server_port)")
     ap.add_argument("--no-browser", action="store_true")
     a = ap.parse_args()
+    cfg = QwenLabConfig.from_yaml(a.config)
+    a.port = a.port or cfg.port
+    a.server_port = a.server_port or cfg.server_port
     url = f"http://127.0.0.1:{a.port}"
     ThreadingHTTPServer.allow_reuse_address = False  # см. voicelab: второй экземпляр на том же порту
     try:
@@ -115,7 +119,7 @@ def main():
         if not a.no_browser:
             webbrowser.open(url)
         return
-    lab = Lab(ROOT, Path(os.path.expandvars("%LOCALAPPDATA%/sub-reader/qwenlab")), a.server_port)
+    lab = Lab(ROOT, Path(cfg.data_dir), a.server_port, cfg)
     httpd.RequestHandlerClass = make_handler(lab)
     atexit.register(lab.server.stop)
     try:

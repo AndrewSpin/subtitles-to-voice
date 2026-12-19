@@ -100,7 +100,7 @@ class QwenTts:
             for v in voices:  # первый запрос к каждому голосу медленный
                 t1 = time.monotonic()
                 try:
-                    for _ in self._stream("Прогрев.", v, timeout=60):
+                    for _ in self._stream("Прогрев.", v, timeout=self.cfg.warmup_timeout_sec):
                         pass
                 except urllib.error.HTTPError as e:  # нет образца и т.п. — остальные голоса работают
                     self.log(f"Qwen: голос {v} не работает: HTTP {e.code} {e.read()[:200]!r}")

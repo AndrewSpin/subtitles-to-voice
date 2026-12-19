@@ -22,7 +22,7 @@ class CrispServer:
 
     def alive(self) -> bool:
         try:
-            with urllib.request.urlopen(f"{self.url}/v1/models", timeout=2):
+            with urllib.request.urlopen(f"{self.url}/v1/models", timeout=self.cfg.probe_timeout_sec):
                 return True
         except (OSError, urllib.error.URLError):
             return False
@@ -30,7 +30,7 @@ class CrispServer:
     def backend(self) -> str | None:
         """Модель работающего сервера (поле backend в /v1/models) или None."""
         try:
-            with urllib.request.urlopen(f"{self.url}/v1/models", timeout=2) as r:
+            with urllib.request.urlopen(f"{self.url}/v1/models", timeout=self.cfg.probe_timeout_sec) as r:
                 data = json.loads(r.read()).get("data") or [{}]
             return data[0].get("backend")
         except (OSError, ValueError, urllib.error.URLError, AttributeError, IndexError):
@@ -50,7 +50,7 @@ class CrispServer:
             subprocess.run(["taskkill", "/PID", pid, "/F"], capture_output=True,
                            creationflags=subprocess.CREATE_NO_WINDOW)
         t0 = time.monotonic()
-        while self.alive() and time.monotonic() - t0 < 10:
+        while self.alive() and time.monotonic() - t0 < self.cfg.port_release_sec:
             time.sleep(0.3)
 
     def launch(self) -> None:

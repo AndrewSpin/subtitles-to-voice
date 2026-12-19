@@ -1,0 +1,63 @@
+# Выбранные голоса из песочницы Qwen (playground.bat). Программа этот файл не читает:
+# по нему настройки переносятся в config.yaml и characters.yaml.
+picks:
+- name: Джейсон, (tovarisch)
+  note: текст образца исправлен 15.12.2026; в программе — без голосового предупреждения
+    «это ИИ»
+  model: base17
+  backend: qwen3-tts-1.7b-base
+  voice: m_tovarisch
+  instructions: Speak calmly in a flat, neutral, without emotion, without pauses
+  temperature: '0'
+  server_speed: '1'
+  tempo: 1.2
+  pitch: 0.0
+  max_pause_sec: 0.0
+  lead_silence_sec: 0.0
+  server:
+    no_spoken_disclaimer: true
+  text: Ты правда думаешь, что я тебе поверю? Ладно. Встретимся у ворот через десять
+    минут.
+  take: 20261215-125801-45ea0d
+  wav: C:\Users\wmi0w\AppData\Local\sub-reader\qwenlab\takes\20261215-125801-45ea0d.out.wav
+  clone_wav: C:\Users\wmi0w\AppData\Local\sub-reader\qwenlab\voices\m_tovarisch.wav
+  clone_text: Молодой человек, с которым мы только что познакомили читателей, прозывался
+    Владимиром Николаевичем Паншиным. Он служил в Петербурге чиновником по особым
+    поручениям в министерстве внутренних дел.
+- name: Люсия
+  note: ''
+  model: vd17
+  backend: qwen3-tts-1.7b-voicedesign
+  voice: ryan
+  instructions: A woman in her thirties with a warm, soft, medium-pitched voice. Calm
+    and friendly. Without pauses. Speaks Russian.
+  server_speed: '1'
+  tempo: 1.2
+  pitch: 0.0
+  max_pause_sec: 0.0
+  lead_silence_sec: 0.0
+  server:
+    max_frames: 500
+  text: Ты правда думаешь, что я тебе поверю? Ладно. Встретимся у ворот через десять
+    минут.
+  take: 20261215-133827-8efd60
+  wav: C:\Users\wmi0w\AppData\Local\sub-reader\qwenlab\takes\20261215-133827-8efd60.out.wav
+- name: Джейсон
+  note: ''
+  model: vd17
+  backend: qwen3-tts-1.7b-voicedesign
+  voice: ryan
+  instructions: A ex-military man. Low voice. Kind, calm, and a man of few words.
+    Emotionless. Without pauses. Quickly and precisely. Speaks Russian.
+  temperature: '0.3'
+  server_speed: '1'
+  tempo: 1.2
+  pitch: 0.0
+  max_pause_sec: 0.0
+  lead_silence_sec: 0.0
+  server:
+    max_frames: 250
+  text: Ты правда думаешь, что я тебе поверю? Ладно. Встретимся у ворот через десять
+    минут.
+  take: 20261215-134949-121a0a
+  wav: C:\Users\wmi0w\AppData\Local\sub-reader\qwenlab\takes\20261215-134949-121a0a.out.wav

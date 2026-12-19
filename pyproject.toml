@@ -1,0 +1,37 @@
+[project]
+name = "sub-reader"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+    "torch",          # CPU-сборка: pip install torch --index-url https://download.pytorch.org/whl/cpu
+    "sounddevice",
+    "pyyaml",
+    "num2words",
+    "pymorphy3",
+    "pymorphy3-dicts-ru",
+    "rapidocr",
+    "onnxruntime",
+    "opencv-python",
+    "av",
+    # встроенный OCR Windows (vision.ocr_engine: windows)
+    "winrt-runtime; sys_platform == 'win32'",
+    "winrt-Windows.Media.Ocr; sys_platform == 'win32'",
+    "winrt-Windows.Globalization; sys_platform == 'win32'",
+    "winrt-Windows.Graphics.Imaging; sys_platform == 'win32'",
+    "winrt-Windows.Storage.Streams; sys_platform == 'win32'",
+    "winrt-Windows.Foundation; sys_platform == 'win32'",
+    "winrt-Windows.Foundation.Collections; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-p no:cacheprovider"
+filterwarnings = [
+    # предупреждение из кода внутри пакета модели Silero, не наше
+    "ignore:invalid escape sequence:DeprecationWarning",
+]

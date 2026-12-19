@@ -1,0 +1,7 @@
+# Персонажи: имя -> голос Qwen, манера речи (дописывается к общему стилю),
+# pitch — высота в полутонах, speed — множитель темпа.
+# instructions — свой стиль вместо общего speech.qwen.instructions, temperature — своя температура
+# (оба правятся только здесь, страница голосов их сохраняет как есть).
+# Голоса — клоны (образцы в %LOCALAPPDATA%\sub-reader\qwenlab\voices), m_ мужской, f_ женский.
+Джейсон: {voice: m_tovarisch_s, style: 'reserved, apathetic, melancholic, quiet'}
+Лусия: {voice: f_lucia, style: 'Cheerful, perky, emotional'}

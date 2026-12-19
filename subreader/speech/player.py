@@ -1,0 +1,122 @@
+"""Воспроизведение из очереди через постоянно открытый аудиопоток.
+
+Синтез кладёт куски через push() и не ждёт воспроизведения: звук забирается
+в callback звуковой карты (fill). Если писать в поток из потока синтеза
+блокирующим write(), звук идёт рывками (проверено в PoC с XTTS).
+"""
+
+import threading
+import time
+from collections import deque
+from typing import Callable
+
+import numpy as np
+
+
+class _Piece:
+    __slots__ = ("audio", "pos", "on_start", "on_end", "start_at")
+
+    def __init__(self, audio, on_start, on_end, start_at=None):
+        self.audio = audio
+        self.pos = 0
+        self.on_start = on_start
+        self.on_end = on_end
+        self.start_at = start_at  # perf_counter: раньше не начинать (запас звука перед стартом фразы)
+
+
+class AudioPlayer:
+    def __init__(self, sample_rate: int, device: int | str | None = None,
+                 keepalive_db: float | None = None, clock: Callable[[], float] = time.perf_counter):
+        self.sample_rate = sample_rate
+        self.device = device
+        self.clock = clock
+        # неслышимый шум в паузах (дБ от полной шкалы): иначе встроенные колонки
+        # и Bluetooth засыпают от цифровых нулей, и первая фраза запаздывает на 1–2 с
+        self._keepalive = None if keepalive_db is None else float(10 ** (keepalive_db / 20))
+        self._rng = np.random.default_rng()
+        self._pieces: deque[_Piece] = deque()
+        self._lock = threading.Lock()
+        self._stream = None
+        # недобор посреди реплики: звук кончился, а конца реплики (кусок с on_end) ещё не было
+        self._open = False          # реплика звучит, её конец ещё не пришёл
+        self._in_gap = False
+        self._gaps, self._gap_sec = 0, 0.0
+        self.last_gaps: tuple[int, float] = (0, 0.0)  # у последней доигравшей реплики: (разрывов, секунд)
+
+    def push(self, audio: np.ndarray, on_start: Callable[[], None] | None = None,
+             on_end: Callable[[], None] | None = None, start_at: float | None = None) -> _Piece:
+        """Поставить кусок в очередь. Колбэки вызываются из аудиопотока — они должны быть быстрыми.
+
+        start_at (время clock()) — кусок не начнёт звучать раньше: плеер копит запас звука, пока
+        синтез идёт медленнее речи. Ждёт, только когда дошла очередь; release() — начать сразу."""
+        piece = _Piece(np.asarray(audio, dtype=np.float32).reshape(-1), on_start, on_end, start_at)
+        with self._lock:
+            self._pieces.append(piece)
+        return piece
+
+    def release(self, piece: _Piece) -> None:
+        """Снять ожидание с куска (синтез фразы закончился — копить больше нечего)."""
+        with self._lock:
+            piece.start_at = None
+
+    def clear(self) -> None:
+        with self._lock:
+            self._pieces.clear()
+
+    @property
+    def remaining_sec(self) -> float:
+        with self._lock:
+            samples = sum(len(p.audio) - p.pos for p in self._pieces)
+        return samples / self.sample_rate
+
+    def fill(self, outdata: np.ndarray) -> None:
+        """Заполнить буфер звуковой карты (frames x 1); недостающее — тишина."""
+        frames = len(outdata)
+        written = 0
+        callbacks = []
+        with self._lock:
+            while written < frames and self._pieces:
+                p = self._pieces[0]
+                if p.pos == 0 and p.start_at is not None:
+                    if self.clock() < p.start_at:
+                        break  # копим запас: тишина, не разрыв (реплика ещё не началась)
+                    p.start_at = None
+                if p.pos == 0 and p.on_start:
+                    callbacks.append(p.on_start)
+                n = min(frames - written, len(p.audio) - p.pos)
+                if n:
+                    self._open, self._in_gap = True, False
+                outdata[written:written + n, 0] = p.audio[p.pos:p.pos + n]
+                p.pos += n
+                written += n
+                if p.pos >= len(p.audio):
+                    self._pieces.popleft()
+                    if p.on_end:
+                        self.last_gaps = (self._gaps, self._gap_sec)
+                        self._open, self._in_gap, self._gaps, self._gap_sec = False, False, 0, 0.0
+                        callbacks.append(p.on_end)
+            if written < frames and self._open:
+                if not self._in_gap:
+                    self._gaps += 1
+                    self._in_gap = True
+                self._gap_sec += (frames - written) / self.sample_rate
+        if self._keepalive is None or written == frames:
+            outdata[written:, 0] = 0
+        else:
+            outdata[written:, 0] = self._rng.uniform(-self._keepalive, self._keepalive, frames - written)
+        for cb in callbacks:
+            cb()
+
+    def start(self) -> None:
+        import sounddevice as sd
+
+        self._stream = sd.OutputStream(
+            samplerate=self.sample_rate, channels=1, dtype="float32", latency="low",
+            device=self.device, callback=lambda outdata, frames, t, status: self.fill(outdata))
+        self._stream.start()
+
+    def stop(self) -> None:
+        if self._stream is not None:
+            self._stream.stop()
+            self._stream.close()
+            self._stream = None

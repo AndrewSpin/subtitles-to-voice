@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Голоса sub-reader</title>
+<style>
+  body { font: 15px/1.4 system-ui, sans-serif; margin: 20px auto; max-width: 980px; padding: 0 12px; }
+  h2 { margin: 24px 0 8px; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { padding: 4px 6px; border-bottom: 1px solid #ddd; text-align: left; vertical-align: middle; }
+  input[type=text] { width: 100%; box-sizing: border-box; padding: 4px; font: inherit; }
+  select { font: inherit; padding: 3px; }
+  button { font: inherit; padding: 3px 10px; cursor: pointer; }
+  .main { font-weight: 600; }
+  .muted { color: #777; font-size: 13px; }
+  #status { padding: 6px 10px; background: #fff4d6; display: inline-block; }
+  #status.ok { background: #e3f6e3; }
+  .seen button { margin: 2px; }
+  .busy { opacity: .5; }
+</style>
+</head>
+<body>
+<h1>Голоса</h1>
+<div id="status">Подключаюсь…</div>
+
+<h2>Голоса Qwen</h2>
+<p class="muted">«Образец» — одна и та же фраза общим спокойным стилем, сохраняется после первого прослушивания.
+  «Своя фраза» — текст из поля ниже, с манерой, высотой и скоростью из полей ниже.
+  Манера дописывается к общему спокойному стилю. Высота в полутонах: −3 — ниже и «крупнее», +3 — выше;
+  так из одного голоса получаются разные персонажи.</p>
+<p><input id="text" type="text" placeholder="Своя фраза"></p>
+<p><input id="style" type="text" placeholder="Манера (например: Весёлая, задорная, эмоциональная)"></p>
+<p>Высота: <span id="pitchTop"></span> &nbsp; Скорость: <span id="speedTop"></span></p>
+<table id="voices"><tr><th>Голос</th><th>Пол</th><th></th></tr></table>
+
+<h2>Персонажи</h2>
+<p class="muted">Имя — как в субтитрах («Джейсон: …»). Манера уходит в Qwen как инструкция; пусто — общий спокойный стиль.
+  «▶» читает своей фразой (или образцом, если поле фразы пустое).</p>
+<table id="chars"><tr><th style="width:18%">Имя</th><th style="width:13%">Голос</th><th style="width:70px">Высота</th><th style="width:80px">Скорость</th><th>Манера речи</th><th style="width:90px"></th></tr></table>
+<p><button onclick="addRow()">+ персонаж</button> <button onclick="save()"><b>Сохранить</b></button> <span id="saved" class="muted"></span></p>
+<div class="seen" id="seenBox"></div>
+
+<script>
+let S = null;
+const $ = id => document.getElementById(id);
+const audio = new Audio();
+
+async function play(req, btn) {
+  if (!S || !S.ready) { alert("Qwen ещё грузится"); return; }
+  btn && btn.classList.add("busy");
+  try {
+    const r = await req;
+    if (!r.ok) { const e = await r.json().catch(() => ({})); alert(e.error || r.status); return; }
+    audio.src = URL.createObjectURL(await r.blob());
+    audio.play();
+  } finally { btn && btn.classList.remove("busy"); }
+}
+const say = (voice, style, pitch, speed, btn) => play(fetch("/api/say", {method: "POST",
+  body: JSON.stringify({text: $("text").value.trim(), voice, style, pitch: +pitch, speed: +speed})}), btn);
+
+function numSelect(values, value, fmt) {
+  const s = document.createElement("select");
+  for (const v of values) { const o = new Option(fmt(v), v); if (Math.abs(v - value) < 1e-6) o.selected = true; s.add(o); }
+  return s;
+}
+const PITCH = [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5];
+const SPEED = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4];
+const pitchSel = v => numSelect(PITCH, v ?? 0, x => x > 0 ? "+" + x : String(x));
+const speedSel = v => numSelect(SPEED, v ?? 1, x => "×" + x);
+const sample = (voice, btn) => play(fetch("/api/sample?voice=" + voice), btn);
+
+function voiceSelect(value) {
+  const s = document.createElement("select");
+  for (const v of S.voices) {
+    const o = new Option(`${v.name} (${v.gender === "male" ? "м" : "ж"})`, v.name);
+    if (v.name === value) o.selected = true;
+    s.add(o);
+  }
+  return s;
+}
+
+function addRow(c = {}) {
+  const tr = $("chars").insertRow();
+  const name = Object.assign(document.createElement("input"), {type: "text", value: c.name || ""});
+  const sel = voiceSelect(c.voice || S.voices.find(v => v.main).name);
+  const style = Object.assign(document.createElement("input"), {type: "text", value: c.style || ""});
+  const pitch = pitchSel(c.pitch), speed = speedSel(c.speed);
+  const playBtn = Object.assign(document.createElement("button"), {textContent: "▶"});
+  playBtn.onclick = () => say(sel.value, style.value.trim(), pitch.value, speed.value, playBtn);
+  const del = Object.assign(document.createElement("button"), {textContent: "✕", title: "удалить"});
+  del.onclick = () => tr.remove();
+  [name, sel, pitch, speed, style].forEach(el => tr.insertCell().append(el));
+  tr.insertCell().append(playBtn, " ", del);
+  tr._get = () => ({name: name.value.trim(), voice: sel.value, style: style.value.trim(),
+                    pitch: +pitch.value, speed: +speed.value});
+  return name;
+}
+
+async function save() {
+  const rows = [...$("chars").rows].slice(1).map(tr => tr._get()).filter(r => r.name);
+  const r = await fetch("/api/characters", {method: "POST", body: JSON.stringify({characters: rows})});
+  $("saved").textContent = r.ok ? `сохранено в ${S.file} — подхватится при следующем запуске программы`
+                                : "ошибка сохранения";
+}
+
+function render() {
+  for (const v of S.voices) {
+    const tr = $("voices").insertRow();
+    tr.insertCell().innerHTML = `<span class="${v.main ? "main" : ""}">${v.name}</span>${v.main ? " — основной" : ""}`;
+    tr.insertCell().textContent = v.gender === "male" ? "мужской" : "женский";
+    const b1 = Object.assign(document.createElement("button"), {textContent: "▶ образец"});
+    b1.onclick = () => sample(v.name, b1);
+    const b2 = Object.assign(document.createElement("button"), {textContent: "▶ своя фраза"});
+    b2.onclick = () => say(v.name, $("style").value.trim(), $("pitchTop").firstChild.value,
+                           $("speedTop").firstChild.value, b2);
+    tr.insertCell().append(b1, " ", b2);
+  }
+  $("pitchTop").append(pitchSel(0));
+  $("speedTop").append(speedSel(1));
+  S.characters.forEach(c => addRow(c));
+  if (S.seen.length) {
+    $("seenBox").innerHTML = '<p class="muted">Встречались в прошлых запусках (щелчок — добавить):</p>';
+    for (const n of S.seen) {
+      const b = Object.assign(document.createElement("button"), {textContent: n});
+      b.onclick = () => { addRow({name: n}); b.remove(); };
+      $("seenBox").append(b);
+    }
+  }
+  $("text").placeholder = "Своя фраза (пусто — " + S.sample_text + ")";
+}
+
+async function poll() {
+  try {
+    const st = await (await fetch("/api/state")).json();
+    if (!S) { S = st; render(); }
+    S.ready = st.ready;
+    $("status").textContent = st.ready ? "Qwen готов" : "Qwen грузится (первый запуск сервера ~1 мин)…";
+    $("status").className = st.ready ? "ok" : "";
+    if (!st.ready) setTimeout(poll, 1000);
+  } catch (e) { $("status").textContent = "нет связи со страницей голосов"; setTimeout(poll, 2000); }
+}
+poll();
+</script>
+</body>
+</html>

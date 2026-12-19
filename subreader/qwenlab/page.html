@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Песочница Qwen</title>
+<style>
+  :root { --bg: #f3f4f6; --card: #fff; --line: #d9dce1; --txt: #1f2430; --mut: #6b7280; --acc: #2563eb; --acc-d: #1d4ed8; --bad: #b91c1c; }
+  * { box-sizing: border-box; }
+  body { font: 14px/1.45 system-ui, "Segoe UI", sans-serif; margin: 0; padding: 0 0 40px; background: var(--bg); color: var(--txt); }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 0 16px; }
+  .topbar { position: sticky; top: 0; z-index: 10; background: #fff; border-bottom: 1px solid var(--line); box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  .topbar .wrap { display: flex; align-items: center; gap: 14px; height: 48px; }
+  .topbar h1 { font-size: 17px; margin: 0; white-space: nowrap; }
+  .topbar .spacer { flex: 1; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 18px 16px; margin: 16px 0; }
+  p { margin: 6px 0 10px; }
+  input, select, button, textarea { font: inherit; color: inherit; }
+  input[type=text], input[type=number], select, textarea { border: 1px solid #bfc4cc; border-radius: 5px; padding: 4px 7px; background: #fff; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid #93b4f5; border-color: var(--acc); }
+  input[type=number] { width: 100%; }
+  input[type=text] { width: 100%; }
+  textarea { width: 100%; resize: vertical; min-height: 44px; }
+  select { max-width: 100%; }
+  button { padding: 4px 11px; cursor: pointer; background: #f9fafb; border: 1px solid #bfc4cc; border-radius: 5px; }
+  button:hover { background: #eef0f3; }
+  button b { font-weight: 600; }
+  button.primary, button.primary:visited { background: var(--acc); border-color: var(--acc-d); color: #fff; padding: 6px 16px; }
+  button.primary:hover { background: var(--acc-d); }
+  button.primary b { font-weight: 600; }
+  button[onclick^="delTake"], button[onclick^="delVoice"], button[onclick*="clear_history"], button[onclick*="unpick"] { color: #8a8f98; background: transparent; border-color: #d9dce1; }
+  button[onclick^="delTake"]:hover, button[onclick^="delVoice"]:hover, button[onclick*="clear_history"]:hover, button[onclick*="unpick"]:hover { color: #fff; background: var(--bad); border-color: var(--bad); }
+  label { white-space: nowrap; }
+  .muted { color: var(--mut); font-size: 12px; }
+  .bad { color: var(--bad); font-weight: 600; }
+  .busy { opacity: .5; pointer-events: none; }
+  .row { margin: 8px 0; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 4px; }
+  .checks { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: center; margin: 8px 0; }
+  .checks label { white-space: normal; }
+  .lbl { display: block; font-size: 12px; color: var(--mut); margin-bottom: 2px; }
+
+  /* поля формы: сетка с подписью сверху */
+  .group { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px 12px; margin: 12px 0; background: #fafbfc; }
+  .group > .gtitle { font-weight: 600; font-size: 13px; margin-bottom: 6px; }
+  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 16px; }
+  .grid label { display: block; white-space: normal; font-size: 12px; color: var(--mut); }
+  .grid label input { display: block; margin-top: 2px; font-size: 14px; color: var(--txt); }
+  .grid label .muted { display: block; margin-top: 2px; }
+  .grid.g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 20px; align-items: start; }
+  .field select { width: 100%; margin-bottom: 4px; }
+  #model { min-width: 280px; }
+  .inl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+  .inl input[type=number] { width: 80px; }
+  .inl input[type=text] { width: 220px; }
+  .inl select { max-width: 520px; }
+
+  /* статус сервера */
+  #srv { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; background: #fff4d6; color: #8a5a00; border: 1px solid #f0d58a; max-width: 780px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+  #srv.loading { background: #fff4d6; color: #8a5a00; border-color: #f0d58a; }
+  #srv.ready { background: #dcf5df; color: #14692a; border-color: #9fd9a8; }
+  #srv.error { background: #fbdada; color: #9b1c1c; border-color: #f0a5a5; }
+  #srv.stopped { background: #e8eaed; color: #555c68; border-color: #cfd3d9; }
+
+  pre { background: #f1f2f4; border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; max-height: 180px; overflow: auto; font-size: 11px; margin: 6px 0; }
+  details summary { cursor: pointer; }
+
+  /* таблицы */
+  table { border-collapse: collapse; width: 100%; }
+  td, th { padding: 3px 7px; border-bottom: 1px solid #e6e8ec; text-align: left; vertical-align: top; }
+  th { background: #eef0f3; font-weight: 600; font-size: 12px; color: #444b57; position: sticky; top: 48px; z-index: 5; box-shadow: 0 1px 0 var(--line); }
+  tr:nth-child(even) td { background: #f8f9fb; }
+  tr:hover td { background: #eef3fd; }
+  tr.picked td { background: #e1f4e1; }
+  #hist td:first-child, #hist td:last-child { white-space: nowrap; }
+  #hist td:last-child button { margin-bottom: 2px; }
+  #cvoices td textarea { min-width: 380px; }
+  #cvoices td:last-child { white-space: nowrap; }
+  .tablewrap { overflow-x: auto; }
+
+  fieldset.newvoice { border: 1px dashed #b5bbc4; border-radius: 6px; margin: 14px 0 0; padding: 8px 12px 12px; }
+  fieldset.newvoice legend { font-weight: 600; font-size: 13px; padding: 0 6px; }
+</style>
+</head>
+<body>
+<div class="topbar"><div class="wrap">
+  <h1>Песочница Qwen3-TTS</h1>
+  <span id="srv">…</span>
+  <span class="muted">Видеопамять: <span id="vram"></span></span>
+  <span class="spacer"></span>
+  <span class="muted" id="progress"></span>
+  <button class="primary" onclick="synth()"><b>▶ Синтезировать</b></button>
+</div></div>
+
+<div class="wrap">
+
+<section class="card">
+<h2>1. Модель и сервер</h2>
+<p class="muted">Эти настройки меняются только перезапуском сервера песочницы (порт 8093, ~1 мин; при первом выборе модели — ещё и скачивание).
+  Сервер программы (8091) песочница не трогает, но он тоже занимает видеопамять (4 ГБ на всё): для моделей 1.7B его лучше закрыть.</p>
+<div class="inl row">
+  <select id="model"></select>
+  <span id="modelHint" class="bad"></span>
+  <label><input type="checkbox" id="greedy"> greedy (температура 0; бывают зацикливания)</label>
+  <label>предел кадров <input type="number" id="max_frames" value="250" min="0"> <span class="muted">(12,5 кадра = 1 с, 250 = 20 с — защита от зацикливания; 0 — без предела)</span></label>
+  <label><input type="checkbox" id="codec_cpu"> декодер звука на процессоре</label>
+</div>
+<div class="row">
+  <label><input type="checkbox" id="no_spoken_disclaimer"> клоны без голосового предупреждения «это ИИ»</label>
+  <span class="muted">(флаги --no-spoken-disclaimer --accept-marking-responsibility: ответственность за маркировку ИИ-звука на вас; водяной знак остаётся)</span>
+</div>
+<div class="inl row"><label>доп. аргументы crispasr <input type="text" id="extra_args" size="40"></label>
+  <button class="primary" onclick="restart()"><b>Перезапустить сервер</b></button> <button onclick="post('/api/stop').then(refresh)">Остановить</button>
+  <button onclick="stopApp()">Закрыть сервер программы (8091)</button></div>
+<details><summary class="muted">журнал сервера</summary><pre id="log"></pre></details>
+</section>
+
+<section class="card">
+<h2>2. Дубль</h2>
+  <div class="grid2">
+    <div class="field">
+      <span class="lbl">Текст</span>
+      <select id="textPreset" onchange="if(this.value)$('text').value=this.value"></select>
+      <textarea id="text" rows="3">Ты правда думаешь, что я тебе поверю? Ладно. Встретимся у ворот через десять минут.</textarea>
+    </div>
+    <div class="field">
+      <span class="lbl" id="instrLabel">Стиль (instructions)</span>
+      <select id="instrPreset" onchange="$('instructions').value=this.value"></select>
+      <textarea id="instructions" rows="3"></textarea>
+    </div>
+  </div>
+  <div class="inl row" id="voiceRow"><span class="lbl" style="margin:0">Голос:</span> <select id="voice"></select>
+    <span id="voiceHint" class="muted"></span>
+  </div>
+  <label id="consentBox" style="display:block; white-space:normal; margin:6px 0; padding:6px 10px; background:#fff4d6; border:1px solid #e0c060; border-radius:6px">
+    <input type="checkbox" id="consent"> <b>Клонирование:</b> подтверждаю, что имею право использовать голос этого образца (без галочки сервер не клонирует; уходит на сервер как consent_attestation)</label>
+  <div class="group">
+    <div class="gtitle">Сервер</div>
+    <div class="grid">
+      <label>temperature <input type="number" id="temperature" step="0.05" min="0" max="2" placeholder="0.8" oninput="$('tempWarn').textContent = this.value !== '' && +this.value < 0.3 ? 'ниже 0,3 — частые зацикливания: фраза тянется до предела длины' : ''"> <span id="tempWarn" class="bad"></span></label>
+      <label>seed <input type="number" id="seed" min="0" placeholder="0"></label>
+      <label>max_new_tokens <input type="number" id="max_new_tokens" min="0" placeholder="—"></label>
+      <label>speed сервера <input type="number" id="server_speed" step="0.05" value="1"> <span class="muted">(перемотка — голос выше)</span></label>
+    </div>
+  </div>
+  <div class="group">
+    <div class="gtitle">Обработка, как в программе</div>
+    <div class="grid">
+      <label>темп × <input type="number" id="tempo" step="0.05" min="0.5" max="2" value="1.15"></label>
+      <label>высота, полутоны <input type="number" id="pitch" step="0.5" min="-12" max="12" value="0"></label>
+      <label>паузы до, с <input type="number" id="max_pause_sec" step="0.05" min="0" value="0"> <span class="muted">(0 — не трогать)</span></label>
+      <label>тишина в начале, с <input type="number" id="lead_silence_sec" step="0.01" min="0" value="0"></label>
+    </div>
+  </div>
+  <div class="inl row">
+    <label>метка <input type="text" id="label" size="20" placeholder="напр. «Джейсон, вариант 2»"></label>
+    <button class="primary" onclick="synth()"><b>▶ Синтезировать</b></button>
+    <label>дублей <input type="number" id="nTakes" value="5" min="2" max="20"></label>
+    <button onclick="manySeeds()">с seed 1…N</button>
+    <button onclick="allVoices()">этим текстом — все голоса модели</button>
+  </div>
+  <p class="muted">temperature пусто — своя у модели (0,8). seed 0 — свой у сервера; одинаковые настройки дают одинаковый звук, другой seed — другой дубль.
+    Поля top_k, top_p, repetition_penalty и подобные сервер для Qwen не учитывает (проверено), их здесь нет.</p>
+</section>
+
+<section class="card">
+<h2>3. Дубли</h2>
+<p class="muted">▶ — с обработкой, «сырой» — как отдал сервер. Отметьте два и больше в колонке «A/B», чтобы прослушать подряд.
+  «Берём» записывает настройки в <span id="picksFile"></span>. «↺» — вернуть настройки дубля в форму. «→ образец» — сделать из дубля образец для клонирования
+  (например: голос из VoiceDesign → клон в Base, так голос не «плывёт» от фразы к фразе).
+  У «сек»: длина после обработки / сырая; «1-й звук» — время до первого куска; <span class="bad">!</span> — похоже на зацикливание.</p>
+<div class="btns"><button onclick="playAB()">▶ A/B отмеченные</button> <button onclick="stopAudio()">■ стоп</button>
+  <button onclick="if(confirm('Удалить все дубли, кроме выбранных?'))post('/api/clear_history').then(loadHistory)">очистить историю</button></div>
+<div class="tablewrap"><table id="hist"></table></div>
+</section>
+
+<section class="card">
+<h2>4. Выбрано</h2>
+<div class="tablewrap"><table id="picks"></table></div>
+</section>
+
+<section class="card">
+<h2>5. Образцы для клонирования</h2>
+<p class="muted">Для моделей Base. Нужен текст, точно совпадающий с речью образца (с пунктуацией). Удобная длина — 5–15 с.
+  «Распознать» — текст через Qwen3-ASR (первый раз скачивает модель распознавания). Образцы из data/voices добавлены сами.</p>
+<div class="tablewrap"><table id="cvoices"></table></div>
+<fieldset class="newvoice"><legend>Новый образец</legend>
+  <div class="inl">
+  <label>имя (латиницей) <input type="text" id="nvName" size="16"></label>
+  <label>файл <input type="file" id="nvFile" accept="audio/*,video/*"></label>
+  <label>с <input type="number" id="nvStart" step="0.1" value="0"> по <input type="number" id="nvEnd" step="0.1" value="0"> с</label>
+  <span class="muted">(0 — целиком)</span>
+  </div>
+  <div class="row"><span class="lbl">Текст образца</span><textarea id="nvText" rows="2"></textarea></div>
+  <button class="primary" onclick="newVoice()">Добавить</button>
+</fieldset>
+</section>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const audio = new Audio();
+let S = null, H = [], lastKind = null;
+const FIELDS = ["text", "voice", "instructions", "temperature", "seed", "max_new_tokens", "server_speed",
+                "tempo", "pitch", "max_pause_sec", "lead_silence_sec", "label"];
+const TEXTS = [
+  "Ты правда думаешь, что я тебе поверю? Ладно. Встретимся у ворот через десять минут.",
+  "Ты правда думаешь, что я тебе поверю?",
+  "Если мы не успеем до рассвета, всё было зря.",
+  "Тише! Кажется, там кто-то есть.",
+  "Хорошо.",
+  "Не знаю, сколько у нас осталось времени, но если ты сейчас уйдёшь, я пойму. Просто скажи мне правду, это всё, о чём я прошу.",
+  "Стой! Не стреляй! Это я, Джейсон!",
+];
+const STYLES = [
+  ["— без стиля —", ""],
+  ["calm_en (в программе)", "Speak calmly in a flat, neutral, even tone, without emotion."],
+  ["calm_ru", "Говори спокойно и ровно, нейтральным тоном, без эмоций."],
+  ["talk1: разговорно", "Speak casually and naturally, like a person in an everyday conversation, not like an audiobook narrator. Calm, understated, not theatrical."],
+  ["talk2: как другу", "Conversational tone, as if talking to a friend in the same room. Relaxed, plain delivery, no dramatic emphasis, no narration style."],
+  ["talk3: кино", "A character speaking in a movie dialogue: natural, low-key, matter-of-fact, slightly quiet. Avoid expressive storytelling intonation."],
+  ["быстро и ровно", "Speak quickly and evenly, with short pauses, in a neutral tone."],
+  ["усталый", "Tired, quiet, slightly hoarse, low energy."],
+  ["весёлый", "Cheerful, perky, energetic."],
+  ["злой", "Angry, tense, through clenched teeth."],
+  ["шёпот", "Whispering, very quiet and tense."],
+];
+const DESIGNS = [
+  ["— пусто —", ""],
+  ["мужчина 40, низкий спокойный", "A middle-aged man in his forties with a low, slightly husky voice. Calm, even, matter-of-fact delivery. Speaks Russian."],
+  ["молодой парень", "A young man around twenty with a light, clear voice. Relaxed and casual. Speaks Russian."],
+  ["старик", "An old man with a deep, rough, slightly trembling voice. Slow and weary. Speaks Russian."],
+  ["суровый военный", "A stern military man with a deep, firm, commanding voice. Short, clipped phrases. Speaks Russian."],
+  ["женщина 30, тёплый голос", "A woman in her thirties with a warm, soft, medium-pitched voice. Calm and friendly. Speaks Russian."],
+  ["девушка, звонкая", "A young woman with a bright, clear, high voice. Lively but not exaggerated. Speaks Russian."],
+  ["женщина, низкий холодный", "A woman with a low, cool, confident voice. Restrained, no emotion. Speaks Russian."],
+  ["пожилая женщина", "An elderly woman with a gentle, slightly shaky voice. Slow, kind delivery. Speaks Russian."],
+];
+
+const opt = (sel, items) => { sel.innerHTML = ""; for (const [t, v] of items) { const o = document.createElement("option"); o.textContent = t; o.value = v; sel.appendChild(o); } };
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+async function post(url, body) {
+  const r = await fetch(url, {method: "POST", body: JSON.stringify(body || {})});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+const fail = e => alert(e.message || e);
+const kind = () => S ? S.server.model.kind : "preset";
+
+function setup() {
+  opt($("textPreset"), [["— готовые фразы —", ""], ...TEXTS.map(t => [t.length > 70 ? t.slice(0, 70) + "…" : t, t])]);
+  opt($("model"), Object.entries(S.models).map(([k, m]) => [m.title, k]));
+}
+
+let srvDirty = false;  // настройки сервера изменены, но не применены — не затирать их обновлением
+const SRV_INPUTS = ["model", "greedy", "max_frames", "codec_cpu", "no_spoken_disclaimer", "extra_args"];
+function markDirty() {
+  srvDirty = SRV_INPUTS.some(k => { const e = $(k), v = S.server.options[k];
+    return e.type === "checkbox" ? e.checked !== !!v : String(e.value) !== String(v ?? ""); });
+  $("modelHint").textContent = srvDirty ? "не применено — нажмите «Перезапустить сервер»" : "";
+}
+function applyKind() {
+  const k = kind();
+  if (k === lastKind) { if (k === "clone") fillVoices(); return; }
+  lastKind = k;
+  fillVoices();
+  $("voiceRow").style.display = k === "design" ? "none" : "";
+  $("consentBox").style.display = k === "clone" ? "block" : "none";
+  $("voiceHint").textContent = k === "clone" ? ""
+    : "образцы из раздела 5 появятся здесь, когда сервер работает на модели Base (раздел 1 → Base → «Перезапустить сервер»)";
+  $("instrLabel").textContent = k === "design" ? "Описание голоса (instructions)" : "Стиль (instructions)";
+  opt($("instrPreset"), k === "design" ? DESIGNS : STYLES);
+  if (k === "design") $("instructions").value = DESIGNS[1][1];
+}
+function fillVoices() {
+  const cur = $("voice").value;
+  const names = kind() === "clone" ? S.clone_voices.map(v => v.name)
+    : ["ryan", "aiden", "dylan", "eric", "uncle_fu", "serena", "vivian", "sohee", "ono_anna"];
+  opt($("voice"), names.map(n => [n, n]));
+  if (names.includes(cur)) $("voice").value = cur;
+}
+
+async function refresh() {
+  S = await (await fetch("/api/state")).json();
+  if (!$("model").options.length) setup();
+  const sv = S.server;
+  if (!srvDirty) {
+    $("model").value = sv.options.model;
+    for (const k of ["greedy", "codec_cpu", "no_spoken_disclaimer"]) $(k).checked = sv.options[k];
+    $("max_frames").value = sv.options.max_frames; $("extra_args").value = sv.options.extra_args;
+  }
+  const names = {stopped: "остановлен", loading: "загружается… (первый раз — скачивание модели)", ready: "готов", error: "ошибка"};
+  $("srv").className = sv.state;
+  $("srv").textContent = `Сервер: ${names[sv.state]} — ${sv.model.title}${sv.error ? " — " + sv.error : ""}`;
+  $("log").textContent = sv.log.join("\n");
+  $("vram").textContent = S.vram || "?";
+  $("picksFile").textContent = S.picks_file;
+  applyKind();
+  renderPicks(); renderVoices();
+}
+
+async function restart() {
+  const o = {model: $("model").value, greedy: $("greedy").checked, codec_cpu: $("codec_cpu").checked,
+             no_spoken_disclaimer: $("no_spoken_disclaimer").checked, max_frames: +$("max_frames").value || 0,
+             extra_args: $("extra_args").value};
+  try { await post("/api/restart", o); srvDirty = false; $("modelHint").textContent = ""; } catch (e) { fail(e); }
+  refresh();
+}
+async function stopApp() {
+  if (!confirm("Закрыть сервер Qwen программы на порту 8091? Программа поднимет его заново при следующем запуске.")) return;
+  try { alert((await post("/api/stop_app_server")).message); } catch (e) { fail(e); }
+  refresh();
+}
+
+function form() {
+  const p = {};
+  for (const f of FIELDS) p[f] = $(f).value;
+  if (kind() === "clone" && $("consent").checked)
+    p.consent = "Пользователь подтвердил право использовать голос образца (песочница sub-reader)";
+  return p;
+}
+async function runTakes(list) {
+  document.body.classList.add("busy");
+  try {
+    for (let i = 0; i < list.length; i++) {
+      $("progress").textContent = list.length > 1 ? `дубль ${i + 1} из ${list.length}…` : "синтез…";
+      const t = await post("/api/synth", list[i]);
+      H.unshift(t); renderHistory();
+      if (list.length === 1) playTake(t.id);
+    }
+  } catch (e) { fail(e); } finally { document.body.classList.remove("busy"); $("progress").textContent = ""; }
+}
+const synth = () => runTakes([form()]);
+function manySeeds() {
+  const n = +$("nTakes").value || 5, p = form();
+  runTakes([...Array(n)].map((_, i) => ({...p, seed: i + 1, label: (p.label ? p.label + " " : "") + `seed ${i + 1}`})));
+}
+function allVoices() {
+  const p = form();
+  runTakes([...$("voice").options].map(o => ({...p, voice: o.value})));
+}
+
+function playUrl(u) { return new Promise(res => { audio.src = u; audio.onended = res; audio.onerror = res; audio.play(); }); }
+let abStop = false;
+const playTake = (id, k = "out") => playUrl(`/api/take?id=${id}&kind=${k}`);
+async function playAB() {
+  abStop = false;
+  const ids = [...document.querySelectorAll(".ab:checked")].map(c => c.dataset.id).reverse();
+  if (ids.length < 2) { alert("Отметьте хотя бы два дубля"); return; }
+  for (const id of ids) { if (abStop) break; markPlaying(id); await playTake(id); await new Promise(r => setTimeout(r, 400)); }
+  markPlaying(null);
+}
+function stopAudio() { abStop = true; audio.pause(); markPlaying(null); }
+function markPlaying(id) { document.querySelectorAll("#hist tr").forEach(tr => tr.style.outline = tr.dataset.id === id ? "2px solid #48f" : ""); }
+
+function summary(t) {
+  const s = [];
+  if (t.instructions) s.push(`<i>${esc(t.instructions.length > 60 ? t.instructions.slice(0, 60) + "…" : t.instructions)}</i>`);
+  for (const [k, n] of [["temperature", "t"], ["seed", "seed"], ["max_new_tokens", "max_tok"], ["server_speed", "speed"]])
+    if (t[k] !== null && t[k] !== "" && t[k] !== undefined && !(k === "server_speed" && +t[k] === 1)) s.push(`${n}=${esc(t[k])}`);
+  s.push(`темп ×${t.tempo}`);
+  if (t.pitch) s.push(`высота ${t.pitch > 0 ? "+" : ""}${t.pitch}`);
+  if (t.max_pause_sec) s.push(`паузы ≤${t.max_pause_sec}`);
+  if (t.lead_silence_sec) s.push(`начало ${t.lead_silence_sec}`);
+  const sv = t.server || {};
+  if (sv.greedy) s.push("greedy"); if (sv.max_frames) s.push(`кадров≤${sv.max_frames}`);
+  if (sv.extra_args) s.push(esc(sv.extra_args));
+  return s.join(", ");
+}
+function renderHistory() {
+  const picked = new Set((S?.picks || []).map(p => p.take));
+  const rows = H.map(t => {
+    const st = t.stats, v = S.models[t.model]?.kind === "design" ? "(описание)" : esc(t.voice);
+    return `<tr data-id="${t.id}" class="${picked.has(t.id) ? "picked" : ""}">
+      <td><button onclick="playTake('${t.id}')">▶</button> <button onclick="playTake('${t.id}','raw')" title="без обработки">сырой</button></td>
+      <td><input type="checkbox" class="ab" data-id="${t.id}"></td>
+      <td>${t.time}<br><span class="muted">${esc(t.model)}</span></td>
+      <td><b>${v}</b> ${t.label ? "— " + esc(t.label) : ""}<br><span class="muted">${esc(t.text.length > 80 ? t.text.slice(0, 80) + "…" : t.text)}</span><br><span class="muted">${summary(t)}</span></td>
+      <td>${st.sec} / ${st.raw_sec} с ${st.hush ? '<span class="bad" title="модель замолчала, не договорив, и дальше шла тишина — оборвано">✂ замолчала</span>' : st.cut ? '<span class="bad" title="зациклилось — оборвано по пределу длины">✂ зациклилось</span>' : st.runaway ? '<span class="bad" title="длиннее 0,2 с на символ">!</span>' : ""}<br>
+        <span class="muted">1-й звук ${st.first_sec} с, синтез ${st.synth_sec} с, ${st.ms_per_char} мс/симв, #${st.hash}</span></td>
+      <td><button onclick="pick('${t.id}')">${picked.has(t.id) ? "✓ взято" : "Берём"}</button>
+        <button onclick="loadForm('${t.id}')" title="настройки в форму">↺</button>
+        <button onclick="toVoice('${t.id}')">→ образец</button>
+        <button onclick="delTake('${t.id}')" title="удалить">✕</button></td></tr>`;
+  });
+  $("hist").innerHTML = `<tr><th></th><th>A/B</th><th>время</th><th>голос, текст, настройки</th><th>сек</th><th></th></tr>` + rows.join("");
+}
+async function loadHistory() { H = await (await fetch("/api/history")).json(); renderHistory(); }
+function loadForm(id) {
+  const t = H.find(x => x.id === id);
+  if (t.model !== S.server.options.model) alert(`Дубль сделан моделью ${t.model}, а сейчас загружена ${S.server.options.model}. Настройки перенесены, модель — перезапуском сервера.`);
+  for (const f of FIELDS) if (f !== "voice") $(f).value = t[f] ?? "";
+  $("voice").value = t.voice || $("voice").value;
+  window.scrollTo(0, $("text").offsetTop - 80);
+}
+async function pick(id) {
+  const t = H.find(x => x.id === id);
+  if ((S.picks || []).some(p => p.take === id)) {
+    if (confirm("Убрать из выбранного?")) { await post("/api/unpick", {id}).catch(fail); refresh().then(renderHistory); }
+    return;
+  }
+  const name = prompt("Для кого / как назвать (например: «Джейсон» или «мужской основной»):", t.label || t.voice || "");
+  if (name === null) return;
+  const note = prompt("Заметка (необязательно):", "") ?? "";
+  await post("/api/pick", {id, name, note}).catch(fail);
+  await refresh(); renderHistory();
+}
+async function delTake(id) { await post("/api/delete_take", {id}).catch(fail); H = H.filter(t => t.id !== id); renderHistory(); }
+async function toVoice(id) {
+  const t = H.find(x => x.id === id);
+  const name = prompt("Имя образца (латиница, цифры, _ -):", "voice_" + id.slice(-6));
+  if (!name) return;
+  const text = prompt("Текст образца (точно как сказано):", t.text);
+  if (text === null) return;
+  try { await post("/api/voice/save", {name, text, take: id}); alert("Образец добавлен. Для клонирования выберите модель Base и перезапустите сервер."); } catch (e) { fail(e); }
+  refresh();
+}
+
+function renderPicks() {
+  $("picks").innerHTML = (S.picks || []).length ? `<tr><th></th><th>для кого</th><th>модель, голос</th><th>настройки</th><th></th></tr>` + S.picks.map(p => `<tr>
+    <td><button onclick="playUrl('/api/take?id=${p.take}')">▶</button></td>
+    <td><b>${esc(p.name)}</b><br><span class="muted">${esc(p.note)}</span></td>
+    <td>${esc(p.model)} ${esc(p.voice || "")}</td><td class="muted">${summary(p)}</td>
+    <td><button onclick="post('/api/unpick',{id:'${p.take}'}).then(refresh).then(renderHistory)">убрать</button></td></tr>`).join("")
+    : `<tr><td class="muted">пока ничего — кнопка «Берём» у дубля</td></tr>`;
+}
+let voicesSig = "";
+function renderVoices() {
+  const sig = JSON.stringify(S.clone_voices);
+  if (sig === voicesSig) return;  // не затирать правки текста при обновлении раз в 3 с
+  voicesSig = sig;
+  $("cvoices").innerHTML = `<tr><th></th><th>имя</th><th>с</th><th>текст образца</th><th></th></tr>` + S.clone_voices.map(v => `<tr>
+    <td><button onclick="playUrl('/api/voice?name=${v.name}')">▶</button></td><td>${esc(v.name)}</td><td>${v.sec}</td>
+    <td><textarea rows="2" id="vt_${v.name}">${esc(v.text)}</textarea>${v.text ? "" : '<span class="bad">нет текста — клонирование не сработает</span>'}</td>
+    <td><button onclick="saveVoiceText('${v.name}')">сохранить текст</button> <button onclick="transcribe('${v.name}', this)">распознать</button>
+      <button onclick="delVoice('${v.name}')">✕</button></td></tr>`).join("");
+}
+async function saveVoiceText(name) { await post("/api/voice/save", {name, text: $("vt_" + name).value}).catch(fail); refresh(); }
+async function transcribe(name, btn) {
+  btn.classList.add("busy"); btn.textContent = "распознаю…";
+  try { const r = await post("/api/voice/transcribe", {name}); $("vt_" + name).value = r.text; alert("Проверьте текст и нажмите «сохранить текст»."); }
+  catch (e) { fail(e); } finally { btn.classList.remove("busy"); btn.textContent = "распознать"; }
+}
+async function delVoice(name) { if (confirm(`Удалить образец ${name}?`)) { await post("/api/voice/delete", {name}).catch(fail); refresh(); } }
+async function newVoice() {
+  const f = $("nvFile").files[0];
+  if (!f) { alert("Выберите файл"); return; }
+  const audio = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
+  try {
+    await post("/api/voice/save", {name: $("nvName").value.trim(), text: $("nvText").value, audio,
+                                   start: +$("nvStart").value, end: +$("nvEnd").value});
+    $("nvName").value = ""; $("nvText").value = ""; $("nvFile").value = "";
+  } catch (e) { fail(e); }
+  refresh();
+}
+
+for (const k of SRV_INPUTS) { $(k).addEventListener("change", markDirty); $(k).addEventListener("input", markDirty); }
+refresh().then(loadHistory);
+setInterval(() => { if (!document.body.classList.contains("busy")) refresh().catch(() => {}); }, 3000);
+</script>
+</body>
+</html>

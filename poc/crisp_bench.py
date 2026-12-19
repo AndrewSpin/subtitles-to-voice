@@ -1,0 +1,78 @@
+"""PoC: замер Qwen3-TTS через CrispASR (C++/ggml, CUDA) в режиме сервера.
+
+1. Запустить сервер (Windows, модель грузится один раз):
+       crispasr.exe --backend qwen3-tts-customvoice -m auto -l ru --speaker-identity synthetic --server --port 8091
+   (crispasr лежит в %LOCALAPPDATA%\\sub-reader\\crispasr\\crispasr-windows-x86_64-cuda126\\)
+2. Замер (любой Python 3, только стандартная библиотека):
+       python poc\\crisp_bench.py [--speakers aiden serena] [--port 8091]
+
+Пишет время синтеза фразы (запрос → весь wav), длину звука, RTF; wav — в poc/out_bench/crisp_<голос>/.
+"""
+
+import argparse
+import io
+import json
+import statistics
+import time
+import urllib.request
+import wave
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "poc" / "out_bench"
+
+PHRASES = [
+    "Стой! Дальше не ходи.",
+    "Ты правда думаешь, что я тебе поверю?",
+    "Мы потеряли связь с отрядом около часа назад.",
+    "Местная жительница сказала, что видела их у старой мельницы.",
+    "Если мы не успеем до рассвета, всё было зря.",
+    "Хорошо. Встретимся у ворот через десять минут.",
+    "Я не знаю, кто это сделал, но я обязательно выясню.",
+    "Тише! Кажется, там кто-то есть.",
+]
+
+
+def synth(port: int, text: str, speaker: str | None) -> tuple[bytes, float]:
+    body = {"model": "qwen3-tts", "input": text, "response_format": "wav", "language": "ru"}
+    if speaker:
+        body["voice"] = speaker  # CustomVoice: имя встроенного голоса
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/v1/audio/speech",
+                                 data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    t0 = time.perf_counter()
+    with urllib.request.urlopen(req, timeout=300) as r:
+        data = r.read()
+    return data, time.perf_counter() - t0
+
+
+def duration(wav_bytes: bytes) -> float:
+    with wave.open(io.BytesIO(wav_bytes)) as w:
+        return w.getnframes() / w.getframerate()
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--port", type=int, default=8091)
+    p.add_argument("--speakers", nargs="+", default=["aiden", "serena"])
+    args = p.parse_args()
+
+    for spk in args.speakers:
+        synth(args.port, "Прогрев модели.", spk)
+        out = OUT / f"crisp_{spk}"
+        out.mkdir(parents=True, exist_ok=True)
+        rows = []
+        for i, text in enumerate(PHRASES):
+            data, t = synth(args.port, text, spk)
+            (out / f"{i:02d}.wav").write_bytes(data)
+            rows.append((t, duration(data), text))
+        print(f"\n== crisp {spk}")
+        print(f"{'синтез, с':>9} {'звук, с':>8} {'RTF':>5}  фраза")
+        for t, d, text in rows:
+            print(f"{t:9.2f} {d:8.2f} {t / d:5.2f}  {text}")
+        ts = [r[0] for r in rows]
+        print(f"медиана {statistics.median(ts):.2f} с, макс {max(ts):.2f} с; "
+              f"средний RTF {statistics.mean(r[0] / r[1] for r in rows):.2f}")
+
+
+if __name__ == "__main__":
+    main()

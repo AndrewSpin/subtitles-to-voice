@@ -25,6 +25,7 @@ import time
 import cv2
 import numpy as np
 
+from subreader.app.metrics import LatencyTracker
 from subreader.speech import SpeechConfig
 from subreader.text import TextConfig, build_processor
 from subreader.vision import SubtitleReader, VisionConfig
@@ -233,6 +234,60 @@ def start_game_audio(args):
     return ga
 
 
+def build_engine_for(args, speech_cfg: SpeechConfig, tracker: LatencyTracker):
+    """Движок озвучки (Silero + Qwen) или None при --no-audio."""
+    if args.no_audio:
+        return None
+    from subreader.speech import build_engine
+
+    print("Загрузка Silero...", flush=True)
+    engine = build_engine(speech_cfg, on_event=tracker.on_event, log=lambda m: print(m, flush=True))
+    qwen_router = getattr(engine.router, "qwen", None)
+    if qwen_router is not None:
+        qwen_router.tts.log_ahead = True  # замер рывков: какой запас звука был нужен
+    if speech_cfg.engine == "qwen" and args.source not in LIVE_SOURCES:
+        # видео не ждёт: без этого первые реплики файла прозвучат голосом Silero
+        print("Жду Qwen...", flush=True)
+        if not engine.router.qwen.tts.wait_ready(speech_cfg.qwen.startup_timeout_sec):
+            print("Qwen не готов, озвучка Silero", flush=True)
+    return engine
+
+
+def build_reader(vision_cfg: VisionConfig) -> SubtitleReader:
+    """Читатель субтитров: детектор строк RapidOCR + распознавание (Windows OCR или RapidOCR)."""
+    print("Загрузка OCR...", flush=True)
+    ocr_engine = make_engine(vision_cfg)  # RapidOCR: детектор строк (и распознавание, если ocr_engine: rapid)
+    recognizer = make_recognizer(vision_cfg, ocr_engine, log=lambda m: print(m, flush=True))
+    print(f"Распознавание строк: {'Windows OCR' if type(recognizer).__name__ == 'WindowsRecognizer' else 'RapidOCR'}",
+          flush=True)
+    return SubtitleReader(vision_cfg, recognizer, TextDetector(vision_cfg, ocr_engine))
+
+
+def handle_subtitle(raw, frame_live: bool, t_first: float, processor, engine, tracker: LatencyTracker) -> tuple[int, str]:
+    """Устоявшийся субтитр -> реплики -> озвучка; печатает строки о задержке.
+    Возвращает (число реплик, текст последней или пустая строка)."""
+    now = time.perf_counter()
+    # у камеры t — уже perf_counter приёма кадра; у файла — время видео,
+    # смена случилась на (t_settled - t_changed) раньше текущего момента
+    t_change_clock = raw.t_changed if frame_live else now - (raw.t_settled - raw.t_changed)
+    utts = processor.process(raw.text, t_detected=t_change_clock)
+    settle_ms = (raw.t_settled - raw.t_changed) * 1000
+    stamp = f"{now - t_first:6.2f} с" if frame_live else f"{raw.t_settled:6.2f} с"
+    text_ms = (time.perf_counter() - t_change_clock) * 1000
+    print(f"[{stamp}] смена -> устоялось {settle_ms:.0f} мс, OCR {raw.ocr_ms:.0f} мс, "
+          f"смена -> текст {text_ms:.0f} мс", flush=True)
+    if not utts:
+        print(f"    отброшено (повтор или подсказка меню): {raw.text!r}", flush=True)
+    last_text = ""
+    for u in utts:
+        last_text = f"{u.speaker or '-'}: {u.text}"
+        print(f"    #{u.seq} {last_text}", flush=True)
+        if engine is not None:
+            engine.say(u)
+            tracker.expect(u.seq, t_change_clock, text_ms)
+    return len(utts), last_text
+
+
 def main(argv: list[str] | None = None) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     args = parse_args(argv)
@@ -259,54 +314,16 @@ def main(argv: list[str] | None = None) -> None:
     processor = build_processor(TextConfig.from_yaml(args.config),
                                 known_names=list(speech_cfg.speakers))
 
-    t_audio: dict[int, float] = {}
-    t_synth: dict[int, float] = {}
-    t_began: dict[int, float] = {}  # реплика вышла из очереди озвучки
-    qwen_timing: dict[int, dict] = {}
-
-    def on_event(e):
-        if e.kind == "synth_start":
-            t_began[e.seq] = e.t
-        elif e.kind == "synth_done":
-            t_synth[e.seq] = e.t
-            qwen = getattr(getattr(engine, "router", None), "qwen", None)
-            if e.info == "qwen" and qwen is not None:
-                qwen_timing[e.seq] = dict(qwen.tts.timing)
-        elif e.kind == "audio_start":
-            t_audio[e.seq] = e.t
-            print(f"    #{e.seq} звук пошёл [{', '.join(filter(None, (e.info, e.voice, e.rate)))}]", flush=True)
-        elif e.kind == "audio_end":
-            n, sec = getattr(getattr(engine, "player", None), "last_gaps", (0, 0.0))
-            if n:
-                print(f"    #{e.seq} разрывы звука: {n}, всего {sec * 1000:.0f} мс (синтез не успевает)", flush=True)
-        elif e.kind in ("skipped", "dropped", "error"):
-            print(f"    #{e.seq} {e.kind}: {e.info}", flush=True)
+    engine = None
+    tracker = LatencyTracker(lambda: engine)
 
     from subreader.app.keepawake import allow_sleep, keep_awake
 
     if keep_awake():  # иначе ноутбук через время засыпает и всё начинает тормозить
         print("Сон и отключение экрана запрещены, пока программа работает", flush=True)
     game_audio = start_game_audio(args)
-    engine = None
-    if not args.no_audio:
-        from subreader.speech import build_engine
-
-        print("Загрузка Silero...", flush=True)
-        engine = build_engine(speech_cfg, on_event=on_event, log=lambda m: print(m, flush=True))
-        qwen_router = getattr(engine.router, "qwen", None)
-        if qwen_router is not None:
-            qwen_router.tts.log_ahead = True  # замер рывков: какой запас звука был нужен
-        if speech_cfg.engine == "qwen" and args.source not in LIVE_SOURCES:
-            # видео не ждёт: без этого первые реплики файла прозвучат голосом Silero
-            print("Жду Qwen...", flush=True)
-            if not engine.router.qwen.tts.wait_ready(speech_cfg.qwen.startup_timeout_sec):
-                print("Qwen не готов, озвучка Silero", flush=True)
-    print("Загрузка OCR...", flush=True)
-    ocr_engine = make_engine(vision_cfg)  # RapidOCR: детектор строк (и распознавание, если ocr_engine: rapid)
-    recognizer = make_recognizer(vision_cfg, ocr_engine, log=lambda m: print(m, flush=True))
-    print(f"Распознавание строк: {'Windows OCR' if type(recognizer).__name__ == 'WindowsRecognizer' else 'RapidOCR'}",
-          flush=True)
-    reader = SubtitleReader(vision_cfg, recognizer, TextDetector(vision_cfg, ocr_engine))
+    engine = build_engine_for(args, speech_cfg, tracker)
+    reader = build_reader(vision_cfg)
     live = args.source in LIVE_SOURCES
     decoder = make_decoder(args.source, vision_cfg, show=args.show or bool(args.debug_dir))
 
@@ -334,7 +351,6 @@ def main(argv: list[str] | None = None) -> None:
     last_text = ""
     t_first = None
     cpu0, wall0 = time.process_time(), time.perf_counter()  # процессор всего процесса (все потоки)
-    pending: list = []  # (seq, t_change) для вывода задержки до звука
     try:
         for frame, t in source:
             if frames == 0:
@@ -347,24 +363,9 @@ def main(argv: list[str] | None = None) -> None:
             raw = reader.process(frame, t)
             frames += 1
             if raw is not None:
-                now = time.perf_counter()
-                # у камеры t — уже perf_counter приёма кадра; у файла — время видео,
-                # смена случилась на (t_settled - t_changed) раньше текущего момента
-                t_change_clock = raw.t_changed if live else now - (raw.t_settled - raw.t_changed)
-                utts = processor.process(raw.text, t_detected=t_change_clock)
-                settle_ms = (raw.t_settled - raw.t_changed) * 1000
-                stamp = f"{now - t_first:6.2f} с" if live else f"{raw.t_settled:6.2f} с"
-                print(f"[{stamp}] смена -> устоялось {settle_ms:.0f} мс, OCR {raw.ocr_ms:.0f} мс, "
-                      f"смена -> текст {(time.perf_counter() - t_change_clock) * 1000:.0f} мс", flush=True)
-                if not utts:
-                    print(f"    отброшено (повтор или подсказка меню): {raw.text!r}", flush=True)
-                for u in utts:
-                    n_utt += 1
-                    last_text = f"{u.speaker or '-'}: {u.text}"
-                    print(f"    #{u.seq} {last_text}", flush=True)
-                    if engine is not None:
-                        engine.say(u)
-                        pending.append((u.seq, t_change_clock))
+                n, text = handle_subtitle(raw, live, t_first, processor, engine, tracker)
+                n_utt += n
+                last_text = text or last_text
             proc_total += time.perf_counter() - t_start
             if debug is not None:
                 if raw is not None:
@@ -379,28 +380,10 @@ def main(argv: list[str] | None = None) -> None:
                     break
                 if key in (ord("r"), ord("R"), 0xEA, 0xCA):  # R или «к» в русской раскладке
                     set_roi(ask_roi(frame, reader.cfg.roi))
-            while pending and pending[0][0] in t_audio:
-                seq, tc = pending.pop(0)
-                synth = f"синтез готов через {(t_synth[seq] - tc) * 1000:.0f} мс, " if seq in t_synth else ""
-                print(f"    #{seq} {synth}от смены до звука {(t_audio[seq] - tc) * 1000:.0f} мс", flush=True)
-                if seq in t_began:
-                    parts = [f"очередь {(t_began[seq] - tc) * 1000:.0f}"]
-                    q = qwen_timing.get(seq, {})
-                    if "request" in q and "first_byte" in q:
-                        parts += [f"до запроса {(q['request'] - t_began[seq]) * 1000:.0f}",
-                                  f"сервер до 1-го байта {(q['first_byte'] - q['request']) * 1000:.0f}"]
-                        if "first_out" in q:
-                            parts.append(f"темп до 1-го куска {(q['first_out'] - q['first_byte']) * 1000:.0f}")
-                        if "lead_cut" in q:
-                            parts.append(f"срезано тишины {q['lead_cut'] * 1000:.0f}")
-                    if seq in t_synth:
-                        parts.append(f"плеер {(t_audio[seq] - t_synth[seq]) * 1000:.0f}")
-                    print(f"        этапы, мс: {', '.join(parts)}", flush=True)
-        if engine is not None and pending:
+            tracker.report_ready()
+        if engine is not None and tracker.pending:
             time.sleep(3.0)  # дать озвучке дойти до конца
-            for seq, tc in pending:
-                if seq in t_audio:
-                    print(f"    #{seq} от смены до звука {(t_audio[seq] - tc) * 1000:.0f} мс", flush=True)
+            tracker.report_rest()
     except KeyboardInterrupt:
         pass
     except (RuntimeError, TimeoutError, FileNotFoundError) as e:
@@ -421,6 +404,8 @@ def main(argv: list[str] | None = None) -> None:
         fps = f", {frames / (time.perf_counter() - t_first):.1f} кадр/с"
     print(f"Итого: кадров {frames}{fps}, в среднем {avg:.1f} мс на кадр (с OCR), "
           f"запусков OCR {reader.ocr_runs}, реплик {n_utt}.", flush=True)
+    for line in tracker.summary_lines():
+        print(line, flush=True)
     wall = time.perf_counter() - wall0
     if wall > 0:
         print(f"Процессор: {time.process_time() - cpu0:.0f} с за {wall:.0f} с работы "

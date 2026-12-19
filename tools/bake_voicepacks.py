@@ -1,19 +1,19 @@
-"""Голосовые пакеты Qwen3-TTS 1.7B Base для CrispASR: <имя>.wav + <имя>.txt -> <имя>_p.gguf.
+"""Qwen3-TTS 1.7B Base voice packs for CrispASR: <name>.wav + <name>.txt -> <name>_p.gguf.
 
-Зачем: сервер CrispASR помнит разобранный образец только последнего голоса и при каждой смене
-голоса кодирует wav заново (+0,6–0,9 с к первому звуку). Пакет хранит уже готовые эмбеддинг
-говорящего и коды образца — сервер его просто читает (замер 15.12.2026: смена голоса бесплатна,
-первый байт ~0,55 с против 1,2–1,46 с у wav).
+Why: the CrispASR server remembers the parsed sample of only the last voice and on every voice
+change encodes the wav again (+0.6-0.9 s to the first sound). A pack stores the ready speaker
+embedding and sample codes - the server just reads it (measured 15.12.2026: a voice change is free,
+first byte ~0.55 s versus 1.2-1.46 s with a wav).
 
-Формат и способ — как в bake-recipe.py CrispASR (qwen3-tts-designed-voices-provenance.zip,
-MIT): Qwen3TTSModel.create_voice_clone_prompt(x_vector_only_mode=False) на оригинальной
-F32-модели на процессоре; тензоры voicepack.spk.<имя>.embd (F32, 2048) и
-voicepack.code.<имя>.codes (I32, N×16).
+The format and method are as in CrispASR's bake-recipe.py (qwen3-tts-designed-voices-provenance.zip,
+MIT): Qwen3TTSModel.create_voice_clone_prompt(x_vector_only_mode=False) on the original
+F32 model on the CPU; tensors voicepack.spk.<name>.embd (F32, 2048) and
+voicepack.code.<name>.codes (I32, N x 16).
 
-Запуск — в отдельном окружении (torch 2.6 CPU, qwen-tts 0.1.1, transformers 4.57.3, gguf 0.19):
-    %LOCALAPPDATA%\\sub-reader\\packenv\\Scripts\\python.exe tools\\bake_voicepacks.py [имя ...]
-Без имён — все образцы m_* / f_* в папке голосов, у которых пакета ещё нет (--force — заново).
-Модель (~4,5 ГБ) скачивается один раз в %LOCALAPPDATA%\\sub-reader\\packenv\\models.
+Run in a separate environment (torch 2.6 CPU, qwen-tts 0.1.1, transformers 4.57.3, gguf 0.19):
+    %LOCALAPPDATA%\\sub-reader\\packenv\\Scripts\\python.exe tools\\bake_voicepacks.py [name ...]
+Without names - all m_* / f_* samples in the voices folder that have no pack yet (--force - again).
+The model (~4.5 GB) is downloaded once into %LOCALAPPDATA%\\sub-reader\\packenv\\models.
 """
 
 import argparse
@@ -78,7 +78,7 @@ def bake_one(model, name: str) -> Path:
     w.add_string(f"voicepack.reference.{pack_name}.sha256", sha(wav))
     w.add_string(f"voicepack.reference.{pack_name}.description", f"sub-reader: {wav.name}")
     w.add_string("crispasr.voice.speaker_identity", "unknown")
-    # честно: m_tovarisch, f_xenium5 и т.п. — записи людей (LibriVox), m_vd_*/f_vd_*/f_lucia — VoiceDesign
+    # honestly: m_tovarisch, f_xenium5 etc. are recordings of people (LibriVox), m_vd_*/f_vd_*/f_lucia - VoiceDesign
     w.add_bool("crispasr.voice.cloned_from_recording", not (name.startswith(("m_vd_", "f_vd_")) or
                                                               name.startswith("f_lucia")))
     w.add_tensor(f"voicepack.spk.{pack_name}.embd", speaker, raw_dtype=Type.F32)
@@ -87,7 +87,7 @@ def bake_one(model, name: str) -> Path:
     w.write_kv_data_to_file()
     w.write_tensors_to_file()
     w.close()
-    r = GGUFReader(str(tmp))  # проверка: прочиталось ровно то, что записали
+    r = GGUFReader(str(tmp))  # check: exactly what was written was read back
     got = {t.name: np.asarray(t.data) for t in r.tensors}
     assert np.array_equal(got[f"voicepack.spk.{pack_name}.embd"].reshape(-1), speaker)
     assert np.array_equal(got[f"voicepack.code.{pack_name}.codes"].reshape(codes.shape), codes)
@@ -114,7 +114,7 @@ def main():
     for n in names:
         try:
             bake_one(model, n)
-        except Exception as e:  # noqa: BLE001 — один плохой образец не мешает остальным
+        except Exception as e:  # noqa: BLE001 — one bad sample does not block the others
             print(f"{n}: ошибка {type(e).__name__}: {e}", flush=True)
 
 

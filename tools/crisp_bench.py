@@ -1,12 +1,12 @@
-"""PoC: замер Qwen3-TTS через CrispASR (C++/ggml, CUDA) в режиме сервера.
+"""PoC: Qwen3-TTS measurement via CrispASR (C++/ggml, CUDA) in server mode.
 
-1. Запустить сервер (Windows, модель грузится один раз):
+1. Start the server (Windows, the model loads once):
        crispasr.exe --backend qwen3-tts-customvoice -m auto -l ru --speaker-identity synthetic --server --port 8091
-   (crispasr лежит в %LOCALAPPDATA%\\sub-reader\\crispasr\\crispasr-windows-x86_64-cuda126\\)
-2. Замер (любой Python 3, только стандартная библиотека):
+   (crispasr is in %LOCALAPPDATA%\\sub-reader\\crispasr\\crispasr-windows-x86_64-cuda126\\)
+2. Measurement (any Python 3, standard library only):
        python tools\\crisp_bench.py [--speakers aiden serena] [--port 8091]
 
-Пишет время синтеза фразы (запрос → весь wav), длину звука, RTF; wav — в tools/out_bench/crisp_<голос>/.
+Prints the phrase synthesis time (request -> whole wav), audio length, RTF; the wav files go to tools/out_bench/crisp_<voice>/.
 """
 
 import argparse
@@ -36,7 +36,7 @@ PHRASES = [
 def synth(port: int, text: str, speaker: str | None) -> tuple[bytes, float]:
     body = {"model": "qwen3-tts", "input": text, "response_format": "wav", "language": "ru"}
     if speaker:
-        body["voice"] = speaker  # CustomVoice: имя встроенного голоса
+        body["voice"] = speaker  # CustomVoice: name of a built-in voice
     req = urllib.request.Request(f"http://127.0.0.1:{port}/v1/audio/speech",
                                  data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     t0 = time.perf_counter()

@@ -1,9 +1,9 @@
-"""Ручная проверка цепочки текст -> озвучка.
+"""Manual check of the text -> speech chain.
 
     python -m subreader.text [config.yaml]
 
-Ввод: сырой текст субтитра; « / » внутри — перенос строки,
-например «- Иван: Кто там? / - Мария: Это я.». Пустая строка или q — выход.
+Input: raw subtitle text; " / " inside - a subtitle line break,
+for example "- Иван: Кто там? / - Мария: Это я.". An empty line or q - exit.
 """
 
 import sys

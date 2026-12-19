@@ -1,11 +1,11 @@
-"""Замер: длинная фраза Qwen целиком или двумя половинами (разрез у знака препинания ближе к середине).
+"""Measurement: a long Qwen phrase whole or in two halves (cut at the punctuation mark nearer the middle).
 
-Для каждого варианта: первый звук, время синтеза, отношение синтез/звук (звук — после темпа ×1,2)
-в первой и второй половине потока и запас звука, с которым плеер должен начать, чтобы не было
-разрывов. Половины запрашиваются по очереди (вторая — когда пришла первая), тишина в начале
-каждой срезается, как в программе. Запуск из PowerShell в корне проекта (сервер поднимется сам):
+For each variant: first sound, synthesis time, synthesis/audio ratio (audio after the x1.2 tempo)
+in the first and second half of the stream, and the audio headroom with which the player must start so that there are no
+gaps. The halves are requested in turn (the second when the first has arrived), the silence at the start
+of each is trimmed, as in the program. Run from PowerShell in the project root (the server starts by itself):
     & "$env:LOCALAPPDATA\\sub-reader\\venv\\Scripts\\python.exe" tools\\qwen_split_bench.py [--repeat 2]
-Записи: %LOCALAPPDATA%\\sub-reader\\ttsalt\\samples\\split\\{whole,split}_<номер>.wav
+Recordings: %LOCALAPPDATA%\\sub-reader\\ttsalt\\samples\\split\\{whole,split}_<number>.wav
 """
 import argparse
 import os
@@ -25,7 +25,7 @@ from subreader.speech.tempo import LeadTrimmer, TempoStream  # noqa: E402
 
 TEMPO = 1.2
 OUT = Path(os.environ.get("LOCALAPPDATA", ".")) / "sub-reader" / "ttsalt" / "samples" / "split"
-PHRASES = [  # самые длинные реплики из логов 17.12.2026
+PHRASES = [  # the longest utterances from the logs of 17.12.2026
     ("m_tovarisch_s", "Если они смогут на ней заработать, им будет насрать, откуда она взялась. Просто успокоим их, и все."),
     ("m_tovarisch_s", "Если хочешь закупиться, пока мы тут, на Саут-Каннингем-драйв есть оружейный магазин. «Вудхетч»."),
     ("f_lucia", "Если хочешь разориться на черную икру и прочую херню с золотой посыпкой, то пожалуйста."),
@@ -38,7 +38,7 @@ PHRASES = [  # самые длинные реплики из логов 17.12.20
 
 
 def split_half(text: str) -> tuple[str, str]:
-    """Разрез у конца предложения ближе к середине, иначе у запятой/тире, иначе у пробела."""
+    """Cut at a sentence end nearer the middle, otherwise at a comma/dash, otherwise at a space."""
     mid, n = len(text) / 2, len(text)
     for pattern in (r"[.!?…]+[»\"]?\s", r"[,;:—–]\s", r"\s"):
         cands = [m.end() for m in re.finditer(pattern, text) if 0.25 * n <= m.end() <= 0.75 * n]
@@ -49,7 +49,7 @@ def split_half(text: str) -> tuple[str, str]:
 
 
 def fetch(tts: QwenTts, text: str, voice: str):
-    """Запрос; -> (время отправки, [(время прихода, отсчётов)], звук int16) после среза тишины в начале."""
+    """A request; -> (send time, [(arrival time, samples)], int16 audio) after trimming the silence at the start."""
     lead = LeadTrimmer(QWEN_RATE, 0.03, 0.6)
     t0, arrivals, parts = time.perf_counter(), [], []
     for c in tts._stream(text, voice, timeout=60):
@@ -65,7 +65,7 @@ def fetch(tts: QwenTts, text: str, voice: str):
 
 
 def analyse(t0: float, arrivals: list[tuple[float, int]]) -> dict:
-    """Запас для плеера, первый звук, синтез/звук в первой и второй половине потока."""
+    """Headroom for the player, first sound, synthesis/audio in the first and second half of the stream."""
     t_first = arrivals[0][0]
     played, need = 0.0, 0.0
     total = sum(n for _, n in arrivals) / QWEN_RATE / TEMPO
@@ -114,7 +114,7 @@ def main() -> None:
         for rep in range(a.repeat):
             order = modes if rep % 2 == 0 else modes[::-1]
             for kind in order:
-                v = f"{voice}_x" if kind.startswith("x") else f"{voice}_p"  # пакет явно: программа берёт _x
+                v = f"{voice}_x" if kind.startswith("x") else f"{voice}_p"  # the pack explicitly: the program takes _x
                 if kind.endswith("whole"):
                     t0, arr, audio = fetch(tts, text, v)
                 else:

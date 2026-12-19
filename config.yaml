@@ -1,138 +1,138 @@
-# Все секции необязательны: чего нет, берётся значение по умолчанию.
+# All sections are optional: whatever is missing takes its default value.
 
 capture:
-  # HDMI-карта захвата (python -m subreader.app capture), основной источник.
-  # MS2109 отдаёт MJPEG до 1920x1080@60; список устройств: python -m subreader.app --list-devices
+  # HDMI capture card (python -m subreader.app capture), the main source.
+  # MS2109 delivers MJPEG up to 1920x1080@60; device list: python -m subreader.app --list-devices
   device: "USB Video"
   size: 1920x1080
   fps: 60
-  silence_timeout_sec: 5.0   # нет кадров дольше — обрыв, программа переподключается
+  silence_timeout_sec: 5.0   # no frames for longer - a drop, the program reconnects
 
 game_audio:
-  # Звук приставки с карты захвата → колонки ПК (только при capture). WASAPI, без «Прослушивать» в Windows.
-  # Выключено с 17.12.2026: через HDMI-разветвитель звук игры идёт в телевизор, иначе он звучал бы дважды.
+  # Console audio from the capture card -> PC speakers (only with capture). WASAPI, without "Listen to this device" in Windows.
+  # Turned off since 17.12.2026: through the HDMI splitter the game audio goes to the TV, otherwise it would sound twice.
   enabled: false
-  device: "Digital Audio Interface"   # часть имени входа карты
-  # output_device: "Realtek"          # часть имени выхода; по умолчанию — выход Windows по умолчанию
+  device: "Digital Audio Interface"   # part of the card's input name
+  # part of the output name; by default - the Windows default output
   volume: 1.0
-  target_ms: 30     # запас звука в буфере: меньше — меньше задержка, но возможны щелчки
-  max_ms: 100       # накопилось больше — лишнее выбрасывается (часы карты и колонок расходятся)
+  target_ms: 30     # audio headroom in the buffer: less - lower latency, but clicks are possible
+  max_ms: 100       # if more has accumulated - the excess is dropped (the card and speaker clocks drift apart)
 
 camera:
-  # Камера телефона по USB через сервер scrcpy (python -m subreader.app camera)
+  # Phone camera over USB via the scrcpy server (python -m subreader.app camera)
   scrcpy_dir: "%LOCALAPPDATA%\\sub-reader\\scrcpy\\scrcpy-win64-v5.1"
-  camera_facing: back       # back | front; или camera_id из --list-cameras
+  camera_facing: back       # back | front; or camera_id from --list-cameras
   # camera_id: "0"
-  camera_size: 1920x1080    # должно быть в списке --list-cameras
-  camera_fps: 60            # если телефон не даёт 60 — поставить 30
+  camera_size: 1920x1080    # must be in the --list-cameras list
+  camera_fps: 60            # if the phone does not give 60 - set 30
   video_bit_rate: 8000000
-  # adb_timeout_sec: 30      # предел одной команды adb
-  # connect_timeout_sec: 15  # первый кадр от сервера scrcpy должен прийти за столько
-  # frame_timeout_sec: 5     # камера молчит дольше — обрыв, переподключение
+  # limit of a single adb command
+  # the first frame from the scrcpy server must arrive within this time
+  # the camera is silent for longer - a drop, reconnect
 
 ipcam:
-  # Камера через приложение IP Webcam (python -m subreader.app ipcam): MJPEG по Wi-Fi.
-  # Настройки камеры применяются при подключении; допустимые значения: <url>/status.json?show_avail=1
+  # Camera via the IP Webcam app (python -m subreader.app ipcam): MJPEG over Wi-Fi.
+  # Camera settings are applied on connection; allowed values: <url>/status.json?show_avail=1
   url: http://192.168.0.239:8080
   settings:
-    focusmode: "off"          # автофокус выключен
-    focus_distance: 1.6       # диоптрии (1/м); подобрано по резкости текста на экране
-    whitebalance: daylight    # фиксированный баланс белого
-    manual_sensor: "on"       # ручная экспозиция (до exposure_ns и iso)
-    exposure_ns: 16071400     # 16,1 мс = период 60 Гц: без полос от подсветки телевизора
-    iso: 87                   # белый текст почти не пересвечен
-  # connect_timeout: 5.0      # предел HTTP-запроса к камере, с
-  # silence_timeout_sec: 5.0  # нет кадров дольше — обрыв, переподключение
+    focusmode: "off"          # autofocus off
+    focus_distance: 1.6       # diopters (1/m); chosen by the sharpness of the text on the screen
+    whitebalance: daylight    # fixed white balance
+    manual_sensor: "on"       # manual exposure (before exposure_ns and iso)
+    exposure_ns: 16071400     # 16.1 ms = a 60 Hz period: no banding from the TV backlight
+    iso: 87                   # the white text is barely overexposed
+  # limit of an HTTP request to the camera, s
+  # no frames for longer - a drop, reconnect
 
 app:
-  reconnect_delay_sec: 2.0   # пауза перед переподключением камеры/карты после обрыва
-  finish_wait_sec: 3.0       # в конце прогона подождать, пока озвучка доиграет последние реплики
-  debug_every_sec: 2.0       # --debug-dir: снимок кадра раз в столько секунд
+  reconnect_delay_sec: 2.0   # pause before reconnecting the camera/card after a drop
+  finish_wait_sec: 3.0       # at the end of a run, wait for the speech to finish the last utterances
+  debug_every_sec: 2.0       # --debug-dir: a frame snapshot every this many seconds
   # record_max_minutes: 20    # --record stops after this many minutes (the program keeps running); 0 = no limit
 
-voicelab:                    # страница голосов (voices.bat)
+voicelab:                    # voices page (voices.bat)
   port: 8092
-  samples_dir: "%LOCALAPPDATA%/sub-reader/voice_samples"   # кэш образцов голосов
+  samples_dir: "%LOCALAPPDATA%/sub-reader/voice_samples"   # cache of voice samples
 
-qwenlab:                     # песочница Qwen (playground.bat)
-  port: 8094                 # страница песочницы
-  server_port: 8093          # её собственный сервер CrispASR (сервер программы — speech.qwen.port, 8091)
-  data_dir: "%LOCALAPPDATA%/sub-reader/qwenlab"   # дубли, образцы клонов, журнал сервера
-  server_start_timeout_sec: 1800   # ждать готовности сервера (с докачкой модели)
-  request_timeout_sec: 300         # предел ожидания ответа на запрос синтеза
-  transcribe_timeout_sec: 600      # предел распознавания текста образца
+qwenlab:                     # Qwen sandbox (playground.bat)
+  port: 8094                 # sandbox page
+  server_port: 8093          # its own CrispASR server (the program's server is speech.qwen.port, 8091)
+  data_dir: "%LOCALAPPDATA%/sub-reader/qwenlab"   # takes, clone samples, server log
+  server_start_timeout_sec: 1800   # wait for server readiness (including model download)
+  request_timeout_sec: 300         # limit for waiting for a synthesis response
+  transcribe_timeout_sec: 600      # limit for recognizing the sample text
 
 vision:
-  # Строки текста ищет нейросетевой детектор RapidOCR — цвет плашки не используется
-  # (он меняется от освещения комнаты, экспозиции и сцены за полупрозрачной плашкой).
-  # Где искать: область задаётся при каждом запуске (мышью на первом кадре, R в окне --show
-  # или --roi x0,y0,x1,y1) и здесь не хранится; без неё — весь кадр ниже search_from.
-  # Вне области текст не читается: уведомления в углу экрана, подсказки меню, вывески.
-  search_from: 0.3          # без roi: искать ниже этой доли высоты кадра
-  det_model: PP-OCRv4       # детектор строк: PP-OCRv4 (~29 мс на кадр) или PP-OCRv5 (~37 мс)
-  det_side: 480             # область уменьшается до стольких px перед детектором
-  line_min_height: 14       # строки ниже стольких px — не субтитр
-  # Детектор смены субтитра: по рамкам найденных строк и маске их текста (если OCR
-  # запускается слишком часто — поднять change_threshold и geometry_tolerance;
-  # если реплики пропускаются — опустить)
-  text_over_median: 45      # маска текста: пиксель ярче местного фона на столько
+  # Text lines are found by the RapidOCR neural detector - the plate color is not used
+  # (it changes with room lighting, exposure and the scene behind the semi-transparent plate).
+  # Where to look: the region is set on every run (with the mouse on the first frame, R in the --show window
+  # or --roi x0,y0,x1,y1) and is not stored here; without it - the whole frame below search_from.
+  # Outside the region no text is read: notifications in a screen corner, menu hints, signs.
+  search_from: 0.3          # without roi: look below this fraction of the frame height
+  det_model: PP-OCRv4       # line detector: PP-OCRv4 (~29 ms per frame) or PP-OCRv5 (~37 ms)
+  det_side: 480             # the region is downscaled to this many px before the detector
+  line_min_height: 14       # lines shorter than this many px are not a subtitle
+  # Subtitle change detector: by the boxes of the found lines and the mask of their text (if OCR
+  # runs too often - raise change_threshold and geometry_tolerance;
+  # if utterances are missed - lower them)
+  text_over_median: 45      # text mask: a pixel brighter than the local background by this much
   sig_size: [96, 12]
   sig_dilate: 3
-  change_threshold: 0.25    # доля отличающихся ячеек маски текста
-  geometry_tolerance: 0.015 # сдвиг/размер рамки строки, доля размера области
-  stable_frames: 3          # кадров без изменений до «устоялось»
-  min_score: 0.8            # ниже этой уверенности OCR строка отбрасывается (только rapid)
-  # Чем читать найденные строки: windows — встроенный OCR Windows (~9 мс на субтитр, нужен
-  # языковой пакет OCR ru; уверенности не отдаёт) или rapid — RapidOCR eslav (~66 мс).
-  # Windows OCR недоступен — сам переключится на rapid.
+  change_threshold: 0.25    # fraction of differing cells of the text mask
+  geometry_tolerance: 0.015 # shift/size of a line box, fraction of the region size
+  stable_frames: 3          # frames without changes until "settled"
+  min_score: 0.8            # below this OCR confidence a line is dropped (rapid only)
+  # What reads the found lines: windows - the built-in Windows OCR (~9 ms per subtitle, needs the
+  # OCR language pack ru; gives no confidence) or rapid - RapidOCR eslav (~66 ms).
+  # If Windows OCR is unavailable, it switches to rapid by itself.
   ocr_engine: windows
-  # Карта захвата / IP Webcam: распаковывать только область поиска (libjpeg-turbo, ~5 мс
-  # вместо ~10 мс на кадр 1080p). Нужна %LOCALAPPDATA%\sub-reader\turbojpeg\turbojpeg.dll,
-  # без неё — целиком, как раньше. С --show раз в full_frame_every кадров — целиком (фон окна).
+  # Capture card / IP Webcam: decode only the search region (libjpeg-turbo, ~5 ms
+  # instead of ~10 ms per 1080p frame). Needs %LOCALAPPDATA%\sub-reader\turbojpeg\turbojpeg.dll,
+  # without it - whole, as before. With --show every full_frame_every frames - whole (the window background).
   decode_roi: true
   full_frame_every: 15
-  ocr_threads: 2            # потоки OCR (-1 — все ядра: занимало весь процессор, синтезу речи не оставалось)
+  ocr_threads: 2            # OCR threads (-1 - all cores: it took the whole CPU, nothing was left for speech synthesis)
   # early_ocr: false         # read lines after early_ocr_min_stable unchanged frames and return the subtitle as soon as two frames in a row give the same text (do not wait for stable_frames); needs measuring on a recording (tools/replay_compare.py)
   # early_ocr_min_stable: 1
-  # max_fps: 0              # предел кадров/с; 15–30 замедляют реакцию на смену субтитра и теряют реплики
+  # frames/s limit; 15-30 slow the reaction to a subtitle change and lose utterances
 
 # text:
 #   speaker_template: "{name}: {text}"
 #   fuzzy_threshold: 0.8
 #   dedup_threshold: 0.85
 #   dedup_window_sec: 5.0
-#   drop_caps_lines: true   # строки целиком ЗАГЛАВНЫМИ (ВЫБРАТЬ, НАЗАД) — подсказки игры, не озвучивать
+#   drop_caps_lines: true   # lines entirely in CAPITALS (ВЫБРАТЬ, НАЗАД) are game hints, do not speak
 
 speech:
-  engine: qwen            # qwen — Qwen3-TTS через сервер CrispASR (видеокарта), silero — только Silero (процессор)
-  keepalive_db: -50       # неслышимый шум в паузах: колонки ноутбука не засыпают (убрать строку — выключить)
-  # Второстепенные персонажи (в имени есть подстрока, регистр не важен) — голосами Silero:
+  engine: qwen            # qwen - Qwen3-TTS via the CrispASR server (GPU), silero - Silero only (CPU)
+  keepalive_db: -50       # inaudible noise in the pauses: laptop speakers do not fall asleep (remove the line to turn off)
+  # Minor characters (the name contains a substring, case-insensitive) - voiced by Silero:
   # silero_speakers: [житель, жители, местн, работник, работниц, водитель, турист]
-  silero_volume: 0.2      # громкость Silero (множитель амплитуды): 0.2 — на слух вдвое тише Qwen (~-10 дБ; сам Silero на ~3 дБ громче Qwen), 1 — как есть
-  # qwen:                 # по умолчанию (см. subreader/speech/qwen.py, QwenConfig):
-  #   server_args: [--backend, qwen3-tts-1.7b-base, ...]  # 1.7B Base — клоны по образцам
-  #   voice_dir: "%LOCALAPPDATA%/sub-reader/qwenlab/voices"  # образцы <имя>.wav + .txt (песочница)
-  #   voices: {male: [m_tovarisch_s, m_vd_bass_s, m_vd_young_s], female: [f_lucia, f_vd_crisp_s, f_vd_young_s]}  # m_/f_ — пол
+  silero_volume: 0.2      # Silero volume (amplitude multiplier): 0.2 - by ear half as loud as Qwen (~-10 dB; Silero itself is ~3 dB louder than Qwen), 1 - as is
+  # qwen:                 # defaults (see subreader/speech/qwen.py, QwenConfig):
+  #   server_args: [--backend, qwen3-tts-1.7b-base, ...]  # 1.7B Base - clones from samples
+  #   voice_dir: "%LOCALAPPDATA%/sub-reader/qwenlab/voices"  # samples <name>.wav + .txt (sandbox)
+  #   voices: {male: [m_tovarisch_s, m_vd_bass_s, m_vd_young_s], female: [f_lucia, f_vd_crisp_s, f_vd_young_s]}  # m_/f_ - gender
   #   instructions: "Speak quickly and calmly, in an even, neutral tone, without pauses."
-  #   temperature: null     # своя у сервера; у персонажа — temperature в characters.yaml
-  #   max_frames: 250       # предел фразы на сервере (20 с), чтобы зацикливание не держало видеокарту
-  #   max_pause_sec: 0      # урезать паузы внутри фраз до этой длины, напр. 0.25 (выключено: речь дёргалась)
-  #   trim_lead: true       # срезать тишину в начале фразы (у клонов ~0,48 с), паузы внутри не трогать
-  #   lead_max_cut_sec: 0.6 # больше не срезать
-  #   character_style: false  # манера персонажа (style) не передаётся; instructions персонажа — передаётся
+  #   temperature: null     # the server's own; per character - temperature in characters.yaml
+  #   max_frames: 250       # phrase limit on the server (20 s), so that looping does not hold the GPU
+  #   max_pause_sec: 0      # trim pauses inside phrases to this length, e.g. 0.25 (off: the speech jerked)
+  #   trim_lead: true       # cut the silence at the start of a phrase (~0.48 s in clones), leave pauses inside alone
+  #   lead_max_cut_sec: 0.6 # do not cut more
+  #   character_style: false  # the character's manner (style) is not passed; the character's instructions are passed
   #   default_voice: m_tovarisch_s
-  #   rate_normal: "120%"   # темп Qwen точный (×1,2); fast/xfast при отставании — 135% / 150%
-  #   port: 8091            # сервер поднимается сам, если не отвечает; его окно остаётся после выхода
-  #   probe_timeout_sec: 2.0    # проверка, отвечает ли сервер
-  #   warmup_timeout_sec: 60.0  # прогрев одного голоса при старте
-  #   port_release_sec: 10.0    # ждать освобождения порта после закрытия старого сервера
+  #   rate_normal: "120%"   # Qwen tempo is exact (x1.2); fast/xfast on lag - 135% / 150%
+  #   port: 8091            # the server starts by itself if it does not respond; its window stays after exit
+  #   probe_timeout_sec: 2.0    # check whether the server responds
+  #   warmup_timeout_sec: 60.0  # warming up one voice at startup
+  #   port_release_sec: 10.0    # wait for the port to be released after closing the old server
   queue:
-    # Темп речи. Silero применяет проценты ступенчато (замер):
-    # 130% ≈ ×1,22 · 160% ≈ ×1,61 · 175% ≈ ×1,70. Точно ×1,25 модель не даёт.
-    rate_normal: "130%"   # обычный темп
-    rate_fast: "160%"     # озвучка отстаёт больше чем на rate_fast_after (1 с)
-    rate_xfast: "175%"    # отстаёт больше чем на rate_xfast_after (2,5 с)
-# speech (остальные настройки, по умолчанию):
+    # Speech tempo. Silero applies percentages in steps (measured):
+    # 130% ≈ x1.22 · 160% ≈ x1.61 · 175% ≈ x1.70. Exactly x1.25 the model does not give.
+    rate_normal: "130%"   # normal tempo
+    rate_fast: "160%"     # speech lags by more than rate_fast_after (1 s)
+    rate_xfast: "175%"    # lags by more than rate_xfast_after (2.5 s)
+# speech (other settings, defaults):
 #   default_voice: eugene
 #   voices:
 #     male: [aidar, eugene]

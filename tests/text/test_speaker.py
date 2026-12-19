@@ -3,7 +3,7 @@ import pytest
 from subreader.text.speaker import Line, SpeakerParser, compile_template
 
 
-# --- шаблон ---
+# --- template ---
 
 def test_default_template_name_colon_text():
     assert SpeakerParser().parse("Иван: Стой!") == [Line("Иван", "Стой!")]
@@ -29,13 +29,13 @@ def test_time_is_not_a_speaker():
 
 
 def test_long_phrase_before_colon_is_not_a_speaker():
-    # имя ограничено по длине, иначе любое «Он сказал так: ...» станет говорящим
+    # the name is limited in length, otherwise any "Он сказал так: ..." would become a speaker
     text = "Он сказал мне очень странную вещь, а именно: уходи."
     assert SpeakerParser().parse(text) == [Line(None, text)]
 
 
 def test_phrase_with_lowercase_word_is_not_a_speaker():
-    # в именах каждое слово с заглавной: «Тётя Валя», «ИВАН»; «Слушай сюда» — просто фраза
+    # in names every word is capitalized: "Тётя Валя", "ИВАН"; "Слушай сюда" is just a phrase
     assert SpeakerParser().parse("Слушай сюда: это важно.") == [Line(None, "Слушай сюда: это важно.")]
 
 
@@ -51,7 +51,7 @@ def test_two_part_name():
     assert SpeakerParser().parse("Анна-Мария: Привет.") == [Line("Анна-Мария", "Привет.")]
 
 
-# --- несколько строк и говорящих ---
+# --- several lines and speakers ---
 
 def test_continuation_line_joins_same_speaker():
     assert SpeakerParser().parse("Иван: Стой, я\nсказал!") == [Line("Иван", "Стой, я сказал!")]
@@ -65,7 +65,7 @@ def test_two_speakers_with_dashes():
 
 
 def test_dash_line_without_name_is_unknown_speaker():
-    # в диалоге «- текст» без имени — это другой человек, а не продолжение
+    # in a dialog "- text" without a name is another person, not a continuation
     p = SpeakerParser()
     assert p.parse("- Иван: Кто там?\n- Это я.") == [Line("Иван", "Кто там?"), Line(None, "Это я.")]
 
@@ -74,7 +74,7 @@ def test_empty_text_after_name_dropped():
     assert SpeakerParser().parse("Иван:") == []
 
 
-# --- перенос говорящего между субтитрами ---
+# --- carrying the speaker between subtitles ---
 
 def test_subtitle_without_name_continues_last_speaker():
     p = SpeakerParser()
@@ -99,7 +99,7 @@ def test_reset_forgets_last_speaker():
     assert p.parse("Кто идёт?") == [Line(None, "Кто идёт?")]
 
 
-# --- опечатки OCR в именах ---
+# --- OCR typos in names ---
 
 def test_ocr_typo_in_known_name_is_corrected():
     p = SpeakerParser(known_names=["Константин"])
@@ -117,7 +117,7 @@ def test_different_short_names_not_merged():
     assert p.parse("Иона: Привет.") == [Line("Иона", "Привет.")]
 
 
-# роль вместо имени: «Сотрудница полиции», «Охранник банка» — первое слово существительное
+# a role instead of a name: "Сотрудница полиции", "Охранник банка" - the first word is a noun
 
 def test_role_with_lowercase_words_is_speaker():
     assert SpeakerParser().parse("Сотрудница полиции: Ладно. В следующий раз не нарывайтесь.") == [
@@ -143,7 +143,7 @@ def test_role_starting_with_adjective_is_speaker(role):
     assert SpeakerParser().parse(f"{role}: Ну да, наверное...") == [Line(role, "Ну да, наверное...")]
 
 
-# говорящий — всё до первого двоеточия; отсекаются только явные фразы (глагол, частица, наречие...)
+# the speaker is everything before the first colon; only clear phrases (verb, particle, adverb...) are rejected
 
 @pytest.mark.parametrize("role", ["Странный тип", "Мистер Джей", "Двое у бара", "Голос по рации"])
 def test_any_short_prefix_before_colon_is_speaker(role):

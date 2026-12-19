@@ -1,12 +1,12 @@
-"""Пакеты «только отпечаток голоса» (аналог x_vector_only_mode Qwen3-TTS) из готовых <имя>_p.gguf.
+"""Packs of the "voice fingerprint only" kind (the analog of Qwen3-TTS x_vector_only_mode) from ready <name>_p.gguf.
 
-Сервер CrispASR (v0.8.59–0.8.60) режим x_vector_only не открывает: он есть только в библиотеке
-(qwen3_tts_set_voice_prompt_xvec_only). Обход: пакет <имя>_x.gguf с тем же эмбеддингом говорящего,
-кодами образца из одного кадра (последний кадр образца) и текстом образца «.» — перед фразой
-модель получает ~2 токена вместо ~70–90 кадров образца и его текста. Модель не нужна.
-Запуск (окружение с gguf): %LOCALAPPDATA%\\sub-reader\\packenv\\Scripts\\python.exe tools\\xvec_packs.py [имя ...]
-Без имён — для всех <имя>_p.gguf. Программа берёт _x раньше _p (speech.qwen.pack_suffixes).
-Новый образец: сначала tools/bake_voicepacks.py (пакет _p), потом этот скрипт.
+The CrispASR server (v0.8.59-0.8.60) does not expose x_vector_only mode: it exists only in the library
+(qwen3_tts_set_voice_prompt_xvec_only). The workaround: a pack <name>_x.gguf with the same speaker embedding,
+sample codes of a single frame (the last frame of the sample) and the sample text "." - before the phrase
+the model gets ~2 tokens instead of ~70-90 frames of the sample and its text. No model is needed.
+Run (an environment with gguf): %LOCALAPPDATA%\\sub-reader\\packenv\\Scripts\\python.exe tools\\xvec_packs.py [name ...]
+Without names - for all <name>_p.gguf. The program takes _x before _p (speech.qwen.pack_suffixes).
+A new sample: first tools/bake_voicepacks.py (the _p pack), then this script.
 """
 import os
 import sys
@@ -49,6 +49,6 @@ def make(name: str) -> Path:
 
 
 if __name__ == "__main__":
-    # по умолчанию — для всех пакетов <имя>_p.gguf в папке голосов
+    # by default - for all <name>_p.gguf packs in the voices folder
     for n in sys.argv[1:] or sorted(f.name[:-len("_p.gguf")] for f in VOICES.glob("*_p.gguf")):
         make(n)

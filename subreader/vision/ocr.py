@@ -1,4 +1,4 @@
-"""Распознавание строк текста: RapidOCR, PP-OCRv5 eslav mobile."""
+"""Text line recognition: RapidOCR, PP-OCRv5 eslav mobile."""
 
 import numpy as np
 
@@ -6,8 +6,8 @@ from .config import VisionConfig
 
 
 def _no_spinning() -> None:
-    """Потоки onnxruntime между запусками ждут активно (крутятся) и держат ядра занятыми —
-    у RapidOCR это не настраивается, поэтому дописываем в его параметры сессии."""
+    """onnxruntime threads between runs wait actively (spin) and keep cores busy -
+    RapidOCR does not make this configurable, so we append it to its session parameters."""
     from rapidocr.inference_engine.onnxruntime import main as ort_main
 
     if getattr(ort_main.OrtInferSession, "_subreader_patched", False):
@@ -25,8 +25,8 @@ def _no_spinning() -> None:
 
 
 def make_engine(cfg: VisionConfig | None = None):
-    """RapidOCR: детектор строк (det_model, кадр уменьшается до det_side по большей
-    стороне) и распознавание PP-OCRv5 eslav mobile. Один движок на детектор и OCR."""
+    """RapidOCR: a line detector (det_model, the frame is downscaled to det_side on the longer
+    side) and PP-OCRv5 eslav mobile recognition. One engine for the detector and OCR."""
     from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
 
     cfg = cfg or VisionConfig()
@@ -44,22 +44,22 @@ def make_engine(cfg: VisionConfig | None = None):
         "Rec.model_type": ModelType.MOBILE,
         "Global.log_level": "error",
     })
-    # прогрев: первый вызов заметно медленнее
+    # warm-up: the first call is noticeably slower
     engine(np.full((160, 1400, 3), 40, np.uint8), use_det=True, use_cls=False, use_rec=False)
     engine(np.full((48, 200, 3), 255, np.uint8), use_det=False, use_cls=False, use_rec=True)
     return engine
 
 
 def make_recognizer(cfg: VisionConfig, engine=None, log=print):
-    """Распознавание строк по cfg.ocr_engine: "windows" — встроенный OCR Windows
-    (быстрее в ~7 раз, winocr.py), "rapid" — RapidOCR eslav. Windows OCR недоступен —
-    RapidOCR. engine — уже созданный RapidOCR (общий с детектором строк)."""
+    """Line recognition per cfg.ocr_engine: "windows" - the built-in Windows OCR
+    (~7 times faster, winocr.py), "rapid" - RapidOCR eslav. If Windows OCR is unavailable -
+    RapidOCR. engine - an already created RapidOCR (shared with the line detector)."""
     if cfg.ocr_engine == "windows":
         try:
             from .winocr import WindowsRecognizer
 
             return WindowsRecognizer(cfg.ocr_lang)
-        except Exception as e:  # нет пакетов winrt, не Windows, нет языка ru
+        except Exception as e:  # no winrt packages, not Windows, no ru language
             log(f"Windows OCR недоступен ({e}): распознаёт RapidOCR")
     elif cfg.ocr_engine != "rapid":
         log(f"vision.ocr_engine: неизвестно «{cfg.ocr_engine}», распознаёт RapidOCR")
@@ -72,7 +72,7 @@ class Recognizer:
         self.engine = engine if engine is not None else make_engine(self.cfg)
 
     def recognize(self, lines: list[np.ndarray]) -> list[tuple[str, float]]:
-        """Текст и уверенность по каждой строке; слабые и пустые результаты отброшены."""
+        """Text and confidence for each line; weak and empty results are dropped."""
         out = []
         for ln in lines:
             r = self.engine(ln, use_det=False, use_cls=False, use_rec=True)

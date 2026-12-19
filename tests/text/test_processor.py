@@ -79,7 +79,7 @@ def test_reset_forgets_speaker():
     assert p.process("Кто идёт?")[0].speaker is None
 
 
-# подсказки интерфейса игры (ФОТОСТУДИЯ, ВЫБРАТЬ, УСПОКОИТЬ) набраны заглавными — не субтитры
+# game interface hints (ФОТОСТУДИЯ, ВЫБРАТЬ, УСПОКОИТЬ) are typed in capitals - not subtitles
 
 def test_all_caps_ui_prompt_dropped():
     p, _ = make()
@@ -112,7 +112,7 @@ def test_drop_caps_can_be_disabled():
 
 
 def test_remaining_box_not_repeated_after_other_disappears():
-    # две плашки, потом нижняя исчезла: оставшаяся реплика уже озвучена
+    # two plates, then the lower one disappeared: the remaining utterance has already been spoken
     p, _ = make()
     first = p.process("Лусия: Окей, сейчас ты получишь урок...\nРаботники: О! О! Вот это ты зря!", t_detected=0.0)
     assert len(first) == 2
@@ -127,19 +127,19 @@ def test_new_box_added_below_only_new_line_spoken():
 
 
 def test_mostly_caps_fragment_dropped():
-    # обрывок подсказки меню: «…ть НАЗАД»
+    # a fragment of a menu hint: "...ть НАЗАД"
     p, _ = make()
     assert p.process("ть НАЗАД", t_detected=0.0) == []
 
 
 def test_foreign_lines_dropped():
-    # вывески в мире игры, которые находит детектор текста
+    # signs in the game world that the text detector finds
     p, _ = make()
     assert p.process("DOGS\nX\nЛусия: Привет!") and [u.text for u in p.process("RENT\nДжейсон: Пока.")] == ["Пока."]
 
 
 def test_same_speaker_short_lines_not_merged_by_name():
-    # имя говорящего не должно делать разные короткие реплики «похожими» (было 0.87 ≥ 0.85)
+    # the speaker name must not make different short utterances "similar" (it was 0.87 >= 0.85)
     p, clock = make()
     p.process("Местные жители: Вот гнида вонючая...")
     clock.now = 2.0

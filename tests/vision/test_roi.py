@@ -27,7 +27,7 @@ def test_roi_pixels_clamped_and_ordered():
 
 
 def test_box_outside_roi_ignored():
-    # субтитр t52.75 на y≈724–886; область — верхняя половина кадра
+    # the t52.75 subtitle at y~724-886; the region is the upper half of the frame
     cfg = VisionConfig.from_dict({"roi": [0.0, 0.0, 1.0, 0.5]})
     r = SubtitleReader(cfg, NoOcr())
     frame = cv2.imread(str(FRAMES / "t52.75.jpg"))
@@ -42,23 +42,23 @@ def test_box_inside_roi_found_in_full_frame_coordinates():
     frame = cv2.imread(str(FRAMES / "t52.75.jpg"))
     out = [r.process(frame, i / 30) for i in range(6)]
     assert any(o is not None for o in out)
-    # рамки строк текста (не плашки) в координатах полного кадра; плашка t52.75: (230, 722, 1692, 886)
+    # text line boxes (not plates) in full-frame coordinates; plate t52.75: (230, 722, 1692, 886)
     assert len(r.last_boxes) == 2
     b = r.last_boxes[0]
     assert 230 <= b.x0 < 500 and 722 <= b.y0 < 800
 
 
 def test_roi_ignores_search_from():
-    # область целиком выше search_from (0.5): поиск идёт по всей области
+    # the region is entirely above search_from (0.5): the search covers the whole region
     cfg = VisionConfig.from_dict({"roi": [0.0, 0.62, 1.0, 0.9], "search_from": 0.9})
     r = SubtitleReader(cfg, NoOcr())
     r.process(cv2.imread(str(FRAMES / "t52.75.jpg")), 0.0)
-    assert len(r.last_boxes) == 2  # две строки субтитра
+    assert len(r.last_boxes) == 2  # two subtitle lines
 
 
 
 class ShapeDetector:
-    """Запоминает размер области, в которой искали строки."""
+    """Remembers the size of the region in which lines were searched."""
 
     def __init__(self):
         self.shapes = []
@@ -75,14 +75,14 @@ def test_set_roi_changes_search_region_on_the_fly():
     r.process(frame, 0.0)
     r.set_roi((0.1, 0.2, 0.6, 0.7))
     r.process(frame, 0.1)
-    r.set_roi(None)  # без области — снова всё ниже search_from
+    r.set_roi(None)  # without a region - everything below search_from again
     r.process(frame, 0.2)
     assert det.shapes == [(540, 1920), (540, 960), (540, 1920)]
     assert r.cfg.roi is None
 
 
 def test_set_roi_forgets_previous_subtitle():
-    # после смены области тот же текст снова распознаётся (иначе он считался бы «уже прочитанным»)
+    # after the region changes the same text is recognized again (otherwise it would count as "already read")
     r = SubtitleReader(VisionConfig.from_dict({"search_from": 0.5}), NoOcr())
     frame = cv2.imread(str(FRAMES / "t52.75.jpg"))
     assert len([o for o in (r.process(frame, i / 30) for i in range(6)) if o]) == 1

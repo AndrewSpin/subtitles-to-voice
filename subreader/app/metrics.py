@@ -1,13 +1,13 @@
-"""Учёт задержек реплик: от смены субтитра до звука, по этапам, и сводка за прогон.
+"""Utterance latency accounting: from subtitle change to sound, by stage, and a per-run summary.
 
-Формат строк в консоли разбирают журналы (data/logs, docs/live-runs.md) — не менять.
+The console line format is parsed by the logs (data/logs, docs/live-runs.md) - do not change it.
 """
 
 import math
 import statistics
 from collections.abc import Callable
 
-# этапы сводки: ключ -> название в консоли
+# summary stages: key -> name in the console
 STAGES = {
     "text": "смена -> текст",
     "queue": "очередь",
@@ -18,31 +18,31 @@ STAGES = {
 
 
 def percentile(values: list[float], q: float) -> float:
-    """Перцентиль q (0..1) по ближайшему рангу."""
+    """Percentile q (0..1) by nearest rank."""
     s = sorted(values)
     return s[max(0, math.ceil(q * len(s)) - 1)]
 
 
 class LatencyTracker:
-    """События озвучки (on_event) + момент смены субтитра (expect) -> строки задержек.
+    """Speech events (on_event) + the moment of subtitle change (expect) -> latency lines.
 
-    engine_getter — движок озвучки (нужен за таймингами Qwen и разрывами плеера); сам движок
-    создаётся после трекера, поэтому берётся лениво."""
+    engine_getter - the speech engine (needed for Qwen timings and player gaps); the engine itself
+    is created after the tracker, so it is fetched lazily."""
 
     def __init__(self, engine_getter: Callable[[], object] = lambda: None, log: Callable[[str], None] | None = None):
         self._engine = engine_getter
         self._log = log or (lambda m: print(m, flush=True))
         self.t_audio: dict[int, float] = {}
         self.t_synth: dict[int, float] = {}
-        self.t_began: dict[int, float] = {}  # реплика вышла из очереди озвучки
+        self.t_began: dict[int, float] = {}  # the utterance left the speech queue
         self.qwen_timing: dict[int, dict] = {}
-        self.pending: list[tuple[int, float]] = []  # (seq, момент смены) — ждут звука
+        self.pending: list[tuple[int, float]] = []  # (seq, moment of the change) - waiting for sound
         self._text_ms: dict[int, float] = {}
         self.stats: dict[str, list[float]] = {k: [] for k in STAGES}
 
     def expect(self, seq: int, t_change: float, text_ms: float | None = None) -> None:
-        """Реплику отдали в озвучку; t_change — момент смены субтитра (perf_counter),
-        text_ms — сколько прошло от смены до готового текста."""
+        """The utterance was handed to speech; t_change - the moment of the subtitle change (perf_counter),
+        text_ms - how much time passed from the change to the finished text."""
         self.pending.append((seq, t_change))
         if text_ms is not None:
             self._text_ms[seq] = text_ms
@@ -67,7 +67,7 @@ class LatencyTracker:
             self._log(f"    #{e.seq} {e.kind}: {e.info}")
 
     def report_ready(self) -> None:
-        """Напечатать задержки реплик, которые уже зазвучали (по порядку)."""
+        """Print the latencies of utterances that have already started sounding (in order)."""
         while self.pending and self.pending[0][0] in self.t_audio:
             seq, tc = self.pending.pop(0)
             total = (self.t_audio[seq] - tc) * 1000
@@ -97,7 +97,7 @@ class LatencyTracker:
                 self._log(f"        этапы, мс: {', '.join(parts)}")
 
     def report_rest(self) -> None:
-        """В конце прогона: реплики, зазвучавшие после последнего кадра."""
+        """At the end of a run: utterances that started sounding after the last frame."""
         for seq, tc in self.pending:
             if seq in self.t_audio:
                 total = (self.t_audio[seq] - tc) * 1000
@@ -107,7 +107,7 @@ class LatencyTracker:
                     self.stats["text"].append(self._text_ms[seq])
 
     def summary_lines(self) -> list[str]:
-        """Сводка за прогон: по этапу — число, медиана, p90 (мс). Пусто, если замеров нет."""
+        """Per-run summary: per stage - count, median, p90 (ms). Empty if there are no measurements."""
         rows = [(name, self.stats[k]) for k, name in STAGES.items() if self.stats[k]]
         if not rows:
             return []

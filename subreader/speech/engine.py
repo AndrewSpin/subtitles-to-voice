@@ -1,4 +1,4 @@
-"""Очередь реплик: голос, темп по отставанию, движок от роутера (router.py), воспроизведение."""
+"""Utterance queue: voice, tempo by lag, the engine from the router (router.py), playback."""
 
 import threading
 import time
@@ -33,20 +33,20 @@ class Player(Protocol):
     def push(self, audio: np.ndarray, on_start: Callable[[], None] | None = None,
              on_end: Callable[[], None] | None = None, **kw): ...
 
-    # запас перед стартом (нужны, только если движок его просит: head_start у Qwen)
-    # push(..., start_at=clock() + сек) -> кусок; release(кусок); clock() -> float
+    # headroom before the start (needed only if the engine asks for it: head_start in Qwen)
+    # push(..., start_at=clock() + sec) -> chunk; release(chunk); clock() -> float
 
     def clear(self) -> None: ...
 
 
 @dataclass
 class QueuePolicy:
-    rate_fast_after: float = 1.0    # отставание (с), после которого темп fast
-    rate_xfast_after: float = 2.5   # ... после которого x-fast
-    max_wait_sec: float = 4.0       # реплику старше выбрасываем, если за ней есть новее
-    sec_per_char: float = 0.075     # оценка длительности речи Silero на символ
-    # Темп Silero: x-slow..x-fast или проценты. Проценты Silero применяет ступенчато:
-    # 130% ≈ ×1,22, 160% ≈ ×1,61, 175% ≈ ×1,70 (замер на v5_6_ru)
+    rate_fast_after: float = 1.0    # lag (s) after which the tempo is fast
+    rate_xfast_after: float = 2.5   # ... after which x-fast
+    max_wait_sec: float = 4.0       # an utterance older than this is dropped if a newer one is behind it
+    sec_per_char: float = 0.075     # estimate of Silero speech duration per character
+    # Silero tempo: x-slow..x-fast or percent. Silero applies percent in steps:
+    # 130% ≈ x1.22, 160% ≈ x1.61, 175% ≈ x1.70 (measured on v5_6_ru)
     rate_normal: str = "medium"
     rate_fast: str = "fast"
     rate_xfast: str = "x-fast"
@@ -61,13 +61,13 @@ class QueuePolicy:
 
 @dataclass
 class _Played:
-    started: bool = False  # реплика уже начала звучать
+    started: bool = False  # the utterance has already started sounding
 
 
 @dataclass
 class _Item:
     utt: Utterance
-    t_ref: float  # момент появления субтитра (или постановки в очередь)
+    t_ref: float  # moment the subtitle appeared (or was queued)
 
 
 class SpeechEngine:
@@ -86,7 +86,7 @@ class SpeechEngine:
         self._stop = False
         self._thread: threading.Thread | None = None
 
-    # --- публичный API ---
+    # --- public API ---
 
     def say(self, utt: Utterance) -> None:
         now = self.clock()
@@ -106,7 +106,7 @@ class SpeechEngine:
         return self.player.remaining_sec + queued
 
     def run_once(self) -> bool:
-        """Озвучить следующую реплику. False — очередь пуста."""
+        """Speak the next utterance. False - the queue is empty."""
         item = self._take_next()
         if item is None:
             return False
@@ -126,7 +126,7 @@ class SpeechEngine:
             self._thread.join(timeout=5)
             self._thread = None
 
-    # --- внутреннее ---
+    # --- internals ---
 
     def _loop(self) -> None:
         while True:
@@ -157,18 +157,18 @@ class SpeechEngine:
             self._emit(utt.seq, "skipped", info="нет букв после нормализации")
             return
         voice = self.resolver.resolve(utt.speaker)
-        extra = self.resolver.params(utt.speaker)  # манера, высота, скорость персонажа — только Qwen
+        extra = self.resolver.params(utt.speaker)  # the character's manner, pitch, speed - Qwen only
         rate = self.policy.rate_for(self.backlog_sec)
-        self._emit(utt.seq, "synth_start", voice=voice, rate=rate)  # вышла из очереди
+        self._emit(utt.seq, "synth_start", voice=voice, rate=rate)  # left the queue
         speaker = self.router.pick(voice)
         played = _Played()
         try:
-            # ahead: сколько звука в запасе у плеера
+            # ahead: how much audio the player has in reserve
             head = getattr(speaker, "head_start", None)
             self._play(utt, speaker.speak(text, voice, rate, ahead=lambda: self.player.remaining_sec, **extra),
                        speaker.name, voice, rate, played, head(text) if head else 0.0)
-        except Exception as e:  # noqa: BLE001 — одна плохая фраза не должна останавливать озвучку
-            # движок упал до первого звука — та же фраза голосом Silero; уже звучащую не повторяем
+        except Exception as e:  # noqa: BLE001 — one bad phrase must not stop the speech
+            # the engine failed before the first sound - the same phrase in Silero's voice; one already sounding is not repeated
             if played.started or speaker is self.router.default:
                 return self._fail(utt, e, voice, rate, played)
             try:
@@ -181,16 +181,16 @@ class SpeechEngine:
 
     def _play(self, utt: Utterance, chunks, who: str, voice: str, rate: str, played: "_Played",
               head_sec: float = 0.0) -> None:
-        """Куски по мере синтеза: первый звучит, пока синтезируются следующие.
+        """Chunks as they are synthesized: the first sounds while the next ones are being synthesized.
 
-        head_sec — запас: первый кусок звучит не раньше чем через столько после прихода (синтез длинной
-        фразы медленнее речи — без запаса звук рвётся); синтез кончился раньше — звучит сразу."""
+        head_sec - headroom: the first chunk sounds no earlier than this long after arrival (synthesis of a long
+        phrase is slower than speech - without headroom the sound breaks up); synthesis finished earlier - sounds at once."""
         held = None
         try:
             for audio in chunks:
                 first = not played.started
                 played.started = True
-                if first:  # при потоковом синтезе — готов первый кусок, а не вся фраза
+                if first:  # with streaming synthesis the first chunk is ready, not the whole phrase
                     self._emit(utt.seq, "synth_done", voice=voice, rate=rate, info=who)
                 hold = {"start_at": self.player.clock() + head_sec} if first and head_sec > 0 else {}
                 piece = self.player.push(
@@ -204,13 +204,13 @@ class SpeechEngine:
                 self.player.release(held)
 
     def _end(self, utt: Utterance, voice: str, rate: str) -> None:
-        # конец реплики — пустой кусок после последнего: при потоке заранее не знаем, какой последний
+        # end of the utterance - an empty chunk after the last one: with a stream we do not know in advance which is last
         self.player.push(np.zeros(0, dtype=np.float32),
                          on_end=lambda: self._emit(utt.seq, "audio_end", voice=voice, rate=rate))
 
     def _fail(self, utt: Utterance, e: Exception, voice: str, rate: str, played: "_Played") -> None:
         self._emit(utt.seq, "error", voice=voice, rate=rate, info=f"{type(e).__name__}: {e}")
-        if played.started:  # уже звучащая реплика должна получить audio_end
+        if played.started:  # an utterance that is already sounding must get audio_end
             self._end(utt, voice, rate)
 
     def _emit(self, seq: int, kind: str, t: float | None = None, **kw) -> None:

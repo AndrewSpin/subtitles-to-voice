@@ -1,11 +1,11 @@
-"""Звук игры со входа карты захвата -> колонки, с минимальной задержкой.
+"""Game audio from the capture card input -> speakers, with minimal latency.
 
-Без HDMI-разветвителя звук приставки приходит только в карту захвата (вход
-«Digital Audio Interface (USB Digital Audio)»). Здесь он читается и сразу выводится:
-WASAPI, 48 кГц, стерео, буфер ~30 мс. Вход и выход — разные устройства с разными
-часами, поэтому буфер медленно растёт или пустеет: лишнее выбрасывается, при нехватке
-звучит тишина, пока буфер снова не наполнится до нормы.
-Выводится отдельным потоком, независимо от озвучки: Windows смешивает их сама.
+Without an HDMI splitter the console's audio arrives only in the capture card (the input
+"Digital Audio Interface (USB Digital Audio)"). Here it is read and output immediately:
+WASAPI, 48 kHz, stereo, ~30 ms buffer. Input and output are different devices with different
+clocks, so the buffer slowly grows or drains: the excess is dropped, and when there is a shortfall
+silence plays until the buffer fills up to normal again.
+It is output by a separate thread, independently of the speech: Windows mixes them itself.
 """
 
 import threading
@@ -20,11 +20,11 @@ HOSTAPI = "Windows WASAPI"
 @dataclass
 class GameAudioConfig:
     enabled: bool = True
-    device: str = "Digital Audio Interface"  # часть имени входа карты захвата
-    output_device: str | None = None          # часть имени выхода; None — выход Windows по умолчанию
+    device: str = "Digital Audio Interface"  # part of the capture card input name
+    output_device: str | None = None          # part of the output name; None - the Windows default output
     volume: float = 1.0
-    target_ms: float = 30.0   # сколько звука держать в запасе: меньше — меньше задержка, но чаще щелчки
-    max_ms: float = 100.0     # накопилось больше — лишнее выбрасывается до target_ms
+    target_ms: float = 30.0   # how much audio to keep in reserve: less - lower latency, but more clicks
+    max_ms: float = 100.0     # if more has accumulated, the excess is dropped down to target_ms
     sample_rate: int = 48000
     channels: int = 2
 
@@ -52,7 +52,7 @@ class GameAudioConfig:
 
 
 class Relay:
-    """Буфер между входом и выходом (оба колбэка — из потоков звуковой карты)."""
+    """Buffer between input and output (both callbacks come from sound card threads)."""
 
     def __init__(self, channels: int, sample_rate: int, target_ms: float, max_ms: float,
                  volume: float = 1.0, capacity_sec: float = 1.0):
@@ -65,7 +65,7 @@ class Relay:
         self._primed = False
         self._lock = threading.Lock()
         self.underruns = 0
-        self.dropped = 0  # сэмплов выброшено из-за расхождения часов
+        self.dropped = 0  # samples dropped because of clock drift
 
     @property
     def level(self) -> int:
@@ -78,7 +78,7 @@ class Relay:
             if n >= cap:
                 data, n = data[-cap:], cap
             over = self._len + n - cap
-            if over > 0:  # выход не забирает (завис) — держим только свежее
+            if over > 0:  # the output is not consuming (hung) - keep only the fresh data
                 self._skip(over)
             end = (self._start + self._len) % cap
             first = min(n, cap - end)
@@ -117,7 +117,7 @@ class Relay:
 
 
 def find_device(name: str | None, kind: str, devices=None, hostapis=None) -> int:
-    """Номер устройства WASAPI: по части имени или выход/вход Windows по умолчанию (name=None)."""
+    """WASAPI device number: by part of the name or the Windows default output/input (name=None)."""
     import sounddevice as sd
 
     devices = devices if devices is not None else sd.query_devices()
@@ -151,7 +151,7 @@ class GameAudio:
         cfg = self.cfg
         i = find_device(cfg.device, "input")
         o = find_device(cfg.output_device, "output")
-        wasapi = sd.WasapiSettings(auto_convert=True)  # выход на 44,1 кГц или наушники — Windows пересчитает
+        wasapi = sd.WasapiSettings(auto_convert=True)  # output at 44.1 kHz or headphones - Windows will resample
         self._in = sd.InputStream(samplerate=cfg.sample_rate, channels=cfg.channels, dtype="float32",
                                   device=i, latency="low", extra_settings=wasapi,
                                   callback=lambda data, frames, t, status: self.relay.write(data))

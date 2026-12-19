@@ -1,4 +1,4 @@
-"""Учёт задержек: строки в консоли (формат разбирают журналы) и сводка за прогон."""
+"""Latency accounting: console lines (the format is parsed by the logs) and the per-run summary."""
 
 from types import SimpleNamespace
 
@@ -36,7 +36,7 @@ def test_full_line_format_with_qwen_stages():
     tr.on_event(ev(1, "synth_start", 10.2))
     tr.on_event(ev(1, "synth_done", 10.7, info="qwen"))
     tr.report_ready()
-    assert out == []  # звука ещё нет
+    assert out == []  # no sound yet
     tr.on_event(ev(1, "audio_start", 10.8, voice="m_x", rate="120%", info="qwen"))
     tr.report_ready()
     assert out == [
@@ -61,7 +61,7 @@ def test_pending_reported_in_order():
     tr.expect(2, 0.0)
     tr.on_event(ev(2, "audio_start", 1.0))
     tr.report_ready()
-    assert [r for r in out if "от смены" in r] == []  # #1 ещё не звучал, #2 ждёт его
+    assert [r for r in out if "от смены" in r] == []  # #1 has not sounded yet, #2 waits for it
     tr.on_event(ev(1, "audio_start", 0.5))
     tr.report_ready()
     assert [r.split()[0] for r in out if "от смены" in r] == ["#1", "#2"]

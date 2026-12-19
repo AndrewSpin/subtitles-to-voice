@@ -1,12 +1,12 @@
-"""Распознавание строк встроенным OCR Windows (Windows.Media.Ocr, пакеты winrt-*).
+"""Line recognition with the built-in Windows OCR (Windows.Media.Ocr, winrt-* packages).
 
-Замер 17.12.2026 (tools/winocr_bench.py, 22 кадра с телефона): строки одного субтитра —
-8,5 мс медиана / 16 мс p95 против 66 / 110 мс у RapidOCR eslav (2 потока), процессора
-в разы меньше. Реплики читаются так же; заглавные надписи кнопок — хуже (их отсекает
-text.drop_caps_lines). Уверенности по строке Windows не отдаёт — min_score не действует.
+Measured 17.12.2026 (tools/winocr_bench.py, 22 phone frames): lines of one subtitle -
+8.5 ms median / 16 ms p95 versus 66 / 110 ms for RapidOCR eslav (2 threads), several times
+less CPU. Utterances are read just as well; all-caps button labels are worse (they are filtered
+by text.drop_caps_lines). Windows gives no per-line confidence - min_score has no effect.
 
-Строки по-прежнему находит детектор RapidOCR; сюда приходят вырезанные и выпрямленные
-строки. Нужен языковой пакет OCR ru (Параметры → Язык; проверка:
+The lines are still found by the RapidOCR detector; cropped and straightened
+lines arrive here. The OCR language pack ru is needed (Settings -> Language; check:
 OcrEngine.available_recognizer_languages).
 """
 
@@ -17,7 +17,7 @@ import numpy as np
 
 
 class WindowsRecognizer:
-    """recognize(строки) -> [(текст, 1.0)], как Recognizer. Вызывать из одного потока."""
+    """recognize(lines) -> [(text, 1.0)], like Recognizer. Call from one thread."""
 
     def __init__(self, lang: str = "ru"):
         from winrt.windows.globalization import Language
@@ -30,7 +30,7 @@ class WindowsRecognizer:
         if self._engine is None:
             raise RuntimeError(f"в Windows нет языкового пакета OCR «{lang}»")
         self._loop = asyncio.new_event_loop()
-        self.read(np.full((48, 200, 3), 255, np.uint8))  # прогрев
+        self.read(np.full((48, 200, 3), 255, np.uint8))  # warm-up
 
     def _bitmap(self, img: np.ndarray):
         bgra = cv2.cvtColor(img, cv2.COLOR_BGR2BGRA)
@@ -43,7 +43,7 @@ class WindowsRecognizer:
         return await self._engine.recognize_async(self._bitmap(img))
 
     def read(self, img: np.ndarray) -> str:
-        """Весь текст картинки; несколько найденных строк — через пробел."""
+        """All the text of an image; several found lines - joined with a space."""
         res = self._loop.run_until_complete(self._recognize(img))
         return " ".join(ln.text for ln in res.lines).strip()
 

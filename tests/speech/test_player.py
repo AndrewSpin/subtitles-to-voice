@@ -2,7 +2,7 @@ import numpy as np
 
 from subreader.speech.player import AudioPlayer
 
-SR = 1000  # маленькая частота для наглядности: 1 сэмпл = 1 мс
+SR = 1000  # a small rate for clarity: 1 sample = 1 ms
 
 
 def out(frames):
@@ -44,7 +44,7 @@ def test_on_start_fires_when_piece_begins_playing():
     assert started == []
     p.fill(out(3))
     assert started == ["a"]
-    p.fill(out(3))  # доигрываем a и начинаем b
+    p.fill(out(3))  # finish a and start b
     assert started == ["a", "b"]
 
 
@@ -68,14 +68,14 @@ def test_clear_drops_queued_audio():
     assert p.remaining_sec == 0
 
 
-# неслышимый сигнал в паузах: встроенные колонки ноутбука и Bluetooth засыпают от цифровых нулей
+# an inaudible signal in the pauses: built-in laptop speakers and Bluetooth fall asleep from digital zeros
 
 def test_keepalive_fills_silence_with_inaudible_noise():
     p = AudioPlayer(sample_rate=48000, keepalive_db=-70)
     out = np.ones((480, 1), np.float32)
     p.fill(out)
     assert np.any(out != 0)
-    assert np.max(np.abs(out)) < 10 ** (-70 / 20) * 4  # около -70 дБ, не громче
+    assert np.max(np.abs(out)) < 10 ** (-70 / 20) * 4  # about -70 dB, not louder
 
 
 def test_keepalive_off_gives_digital_silence():
@@ -99,8 +99,8 @@ def test_gap_inside_utterance_is_counted():
     out = np.zeros((10, 1), dtype=np.float32)
     p.push(np.ones(15, dtype=np.float32))
     p.fill(out)
-    p.fill(out)  # 5 отсчётов звука, 5 — недобор: синтез не успел
-    p.fill(out)  # весь блок — недобор
+    p.fill(out)  # 5 samples of sound, 5 - underrun: synthesis did not keep up
+    p.fill(out)  # the whole block - underrun
     p.push(np.ones(10, dtype=np.float32))
     p.fill(out)
     p.push(np.zeros(0, dtype=np.float32), on_end=lambda: None)
@@ -129,7 +129,7 @@ def test_piece_waits_for_start_at_without_counting_a_gap():
     p.push(np.zeros(0, dtype=np.float32), on_end=lambda: None)
     a = out(8)
     p.fill(a)
-    assert not a.any() and not started  # копим запас: тишина, фраза не началась
+    assert not a.any() and not started  # building up headroom: silence, the phrase has not started
     now["t"] = 10.2
     b = out(8)
     p.fill(b)

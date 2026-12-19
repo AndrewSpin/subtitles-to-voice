@@ -93,8 +93,8 @@ def test_source_unreachable_raises(server):
 
 
 def test_stream_closed_without_frames_is_an_error(server):
-    # IP Webcam может сразу закрыть поток (старое подключение ещё не отпущено) — это обрыв,
-    # а не конец видео: reconnecting должен переподключиться
+    # IP Webcam may close the stream at once (the old connection is not yet released) - that is a drop,
+    # not the end of the video: reconnecting must reconnect
     _Handler.frames = []
     src = IpCamSource(IpCamConfig(url=server), log=lambda m: None)
     with pytest.raises(RuntimeError):

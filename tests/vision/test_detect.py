@@ -1,7 +1,7 @@
-"""Строки субтитров нейросетевым детектором текста — без цвета плашки.
+"""Subtitle lines by a neural text detector - without the plate color.
 
-Кадры: запись игры (t*), живая камера через scrcpy с автоэкспозицией (live_*),
-IP Webcam с фиксированной экспозицией (ipcam_*) — разные сцены и освещение.
+Frames: a game recording (t*), a live camera via scrcpy with auto exposure (live_*),
+IP Webcam with fixed exposure (ipcam_*) - different scenes and lighting.
 """
 
 import difflib
@@ -46,7 +46,7 @@ def read(engine):
 
     def _read(name):
         img = load(name)
-        # запись: субтитры в нижней половине; камера: телевизор в верхней части кадра
+        # a recording: subtitles in the lower half; a camera: the TV in the upper part of the frame
         top = int(img.shape[0] * (0.5 if name.startswith("t") else 0.3))
         region = img[top:]
         return [t for t, _ in rec.recognize([crop_line(region, ln.quad) for ln in det.detect(region)])]
@@ -54,16 +54,16 @@ def read(engine):
 
 
 def speakable(lines):
-    """Строки, прошедшие фильтры подсказок меню (заглавные) и не-русского текста."""
+    """Lines that passed the menu hint filters (capitals) and the non-Russian text filter."""
     return [ln for ln in lines if not _is_caps_line(ln) and not _is_foreign_line(ln)]
 
 
 def subtitle_lines(lines):
-    """Что дойдёт до озвучки (фильтры подсказок меню и не-русского текста)."""
+    """What reaches speech (the menu hint and non-Russian text filters)."""
     return [u.text for u in SubtitleProcessor().process("\n".join(lines))]
 
 
-# --- чистые функции ---
+# --- pure functions ---
 
 def quad(x0, y0, x1, y1):
     return np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], np.float32)
@@ -71,24 +71,24 @@ def quad(x0, y0, x1, y1):
 
 def test_order_lines_top_to_bottom_then_left_to_right():
     a = TextLine(quad(500, 100, 900, 140), Box(500, 100, 900, 140))
-    b = TextLine(quad(100, 104, 400, 142), Box(100, 104, 400, 142))   # та же строка, левее
+    b = TextLine(quad(100, 104, 400, 142), Box(100, 104, 400, 142))   # the same line, further left
     c = TextLine(quad(200, 160, 800, 200), Box(200, 160, 800, 200))
     assert order_lines([c, a, b]) == [b, a, c]
 
 
 def test_crop_line_straightens_tilted_line():
     img = np.zeros((300, 600, 3), np.uint8)
-    pts = cv2.boxPoints(((300, 150), (400, 40), 5.0))  # строка 400x40, наклон 5°
+    pts = cv2.boxPoints(((300, 150), (400, 40), 5.0))  # a 400x40 line, tilt 5 degrees
     cv2.fillPoly(img, [pts.astype(np.int32)], (255, 255, 255))
-    # порядок вершин как у детектора: слева сверху по часовой
+    # vertex order as in the detector: top-left, clockwise
     s = pts.sum(1); d = np.diff(pts, axis=1).ravel()
     q = np.array([pts[s.argmin()], pts[d.argmin()], pts[s.argmax()], pts[d.argmax()]], np.float32)
     out = crop_line(img, q)
     assert abs(out.shape[1] - 400) <= 3 and abs(out.shape[0] - 40) <= 3
-    assert out.mean() > 240  # вырезана ровно строка, без чёрного фона по углам
+    assert out.mean() > 240  # exactly the line is cut out, without black background in the corners
 
 
-# --- реальные кадры ---
+# --- real frames ---
 
 @pytest.mark.parametrize("name, expected", [
     ("t24.74", ["Джейсон: Успокоишь подружку?", "Работники: Прекращай, лошара!"]),
@@ -102,7 +102,7 @@ def test_crop_line_straightens_tilted_line():
     ("ipcam_wide", ["Местные жительницы: Думаешь,", "достаточно каждый день мыться и приятно пахнуть,"]),
 ])
 def test_reads_subtitle_lines_in_order(read, name, expected):
-    got = speakable(read(name))  # в кадре бывают и варианты ответа (ПРИГРОЗИТЬ) — их отсекают фильтры
+    got = speakable(read(name))  # the frame may also hold answer choices (ПРИГРОЗИТЬ) - the filters drop them
     assert len(got) == len(expected), got
     for g, e in zip(got, expected):
         assert similar(g, e) > 0.9, (g, e)
@@ -121,18 +121,18 @@ def test_three_line_box(read):
                    "Клуб «Малибу», а я их уничтожил, блядь!") > 0.9
 
 
-# t03.45, t27.50 не здесь: SMS-уведомление игры в углу («Звонок завершен») — русский текст;
-# его отсекает ручная область поиска (vision.roi), см. test_roi_excludes_corner_notification
+# t03.45, t27.50 are not here: the game's SMS notification in the corner ("Звонок завершен") is Russian text;
+# the manual search region (vision.roi) drops it, see test_roi_excludes_corner_notification
 @pytest.mark.parametrize("name", ["t05.50", "live_menu", "ipcam_menu"])
 def test_nothing_spoken_without_subtitles(read, name):
-    # текст в кадре может быть (меню, подсказки, вывески), но до озвучки он не доходит
+    # text may be in the frame (menus, hints, signs), but it does not reach speech
     assert subtitle_lines(read(name)) == []
 
 
-# --- SubtitleReader на детекторе ---
+# --- SubtitleReader on the detector ---
 
 def test_reader_reads_tilted_camera_frame_without_colour(engine):
-    # камера под углом, плашка в тени и в ярком солнце — без настроек цвета
+    # a camera at an angle, the plate in shadow and in bright sun - without color settings
     from subreader.vision.reader import SubtitleReader
 
     reader = SubtitleReader(VisionConfig.from_dict({"search_from": 0.3}), Recognizer(CFG, engine),
@@ -145,7 +145,7 @@ def test_reader_reads_tilted_camera_frame_without_colour(engine):
 
 
 def test_reader_ignores_detector_jitter(engine):
-    # тот же субтитр, кадр сдвинут на пару пикселей (дрожание камеры) — повторного OCR нет
+    # the same subtitle, the frame shifted by a couple of pixels (camera shake) - no repeated OCR
     from subreader.vision.reader import SubtitleReader
 
     reader = SubtitleReader(VisionConfig.from_dict({"search_from": 0.3}), Recognizer(CFG, engine),
@@ -158,7 +158,7 @@ def test_reader_ignores_detector_jitter(engine):
 
 
 def test_roi_excludes_corner_notification(engine):
-    # область вокруг места субтитров (выбирается мышью: --select-roi); уведомление справа внизу вне её
+    # a region around the subtitle position (selected with the mouse: --select-roi); the notification at bottom right is outside it
     from subreader.vision.reader import SubtitleReader
 
     cfg = VisionConfig.from_dict({"roi": [0.1, 0.55, 0.75, 0.95]})

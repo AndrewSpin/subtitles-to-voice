@@ -1,15 +1,15 @@
-"""Разбор субтитра на реплики с именами говорящих."""
+"""Parsing a subtitle into utterances with speaker names."""
 
 import re
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
 _DASH = re.compile(r"^\s*[-–—]\s*")
-# слово имени: с заглавной буквы, дальше только буквы («Иван», «ИВАН»)
+# a name word: capitalized, then only letters ("Иван", "ИВАН")
 _WORD = r"[A-ZА-ЯЁ][^\W\d_]*"
-# имя: «Иван», «Тётя Валя», «Анна-Мария»; или роль: «Сотрудница полиции»,
-# «Местные жительницы» — со строчными словами, но тогда это должна быть именная
-# группа (иначе «Слушай сюда: …» стало бы говорящим), см. _is_role
+# a name: "Иван", "Тётя Валя", "Анна-Мария"; or a role: "Сотрудница полиции",
+# "Местные жительницы" - with lowercase words, but then it must be a noun
+# group (otherwise "Слушай сюда: ..." would become a speaker), see _is_role
 _LOWER_WORD = r"[а-яёa-z][^\W\d_]*"
 _NAME = rf"{_WORD}(?:[-\s]{_WORD})?|{_WORD}(?:\s{_LOWER_WORD}){{1,2}}"
 _MAX_NAME_LEN = 30
@@ -18,14 +18,14 @@ _MIN_FUZZY_LEN = 5
 
 @dataclass(frozen=True)
 class Line:
-    """Одна реплика: кто говорит (None — неизвестно) и что."""
+    """One utterance: who speaks (None - unknown) and what."""
 
     speaker: str | None
     text: str
 
 
 def compile_template(template: str) -> re.Pattern:
-    """Шаблон «{name}: {text}» или регулярное выражение с группами name и text."""
+    """Template "{name}: {text}" or a regular expression with name and text groups."""
     if "{name}" in template and "{text}" in template:
         parts = re.split(r"(\{name\}|\{text\})", template)
         out = []
@@ -50,16 +50,16 @@ def _normalize(name: str) -> str:
     return name.title() if name.isupper() else name
 
 
-# части речи, которых не бывает в имени/роли: «Слушай сюда», «Вот что», «Я понял»
+# parts of speech that do not occur in a name/role: "Слушай сюда", "Вот что", "Я понял"
 _NOT_NAME = {"VERB", "INFN", "PRCL", "CONJ", "ADVB", "PRED", "NPRO", "INTJ", "GRND", "COMP"}
 
 
 def _is_role(name: str) -> bool:
-    """Имя со строчными словами — роль («Сотрудница полиции», «Голос по рации»),
-    если в нём нет глаголов, частиц, наречий, местоимений и т.п."""
+    """A name with lowercase words is a role ("Сотрудница полиции", "Голос по рации"),
+    if it has no verbs, particles, adverbs, pronouns and the like."""
     words = name.split()
     if len(words) < 2 or not any(w[0].islower() for w in words[1:]):
-        return True  # обычное имя, проверять нечего
+        return True  # an ordinary name, nothing to check
     from subreader.speech.voices import _morph
 
     return not any(_morph().parse(w)[0].tag.POS in _NOT_NAME for w in words)
@@ -80,7 +80,7 @@ class SpeakerParser:
         self._last: str | None = None
 
     def reset(self) -> None:
-        """Забыть последнего говорящего (например, при перемотке)."""
+        """Forget the last speaker (for example, when rewinding)."""
         self._last = None
 
     def _canonical(self, raw: str) -> str:
@@ -113,7 +113,7 @@ class SpeakerParser:
         return name, m.group("text").strip()
 
     def parse(self, text: str) -> list[Line]:
-        # сегмент: [говорящий, текст, можно ли подставить прошлого говорящего]
+        # segment: [speaker, text, whether the previous speaker may be substituted]
         segments: list[list] = []
         for raw in text.splitlines():
             if not raw.strip():

@@ -1,4 +1,4 @@
-"""Источник кадров: видеофайл, по желанию в реальном темпе (имитация камеры)."""
+"""Frame source: a video file, optionally at real-time pace (camera imitation)."""
 
 import time
 from pathlib import Path

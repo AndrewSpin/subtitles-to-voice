@@ -1,4 +1,4 @@
-"""Модуль озвучки: реплики -> голос -> Silero или Qwen3-TTS -> колонки. Контракт: docs/speech-module.md."""
+"""Speech module: utterances -> voice -> Silero or Qwen3-TTS -> speakers. Contract: docs/speech-module.md."""
 
 from typing import Callable
 
@@ -13,10 +13,10 @@ __all__ = ["SpeechConfig", "SpeechEngine", "SpeechEvent", "Utterance", "QueuePol
 def build_engine(config: SpeechConfig,
                  on_event: Callable[[SpeechEvent], None] | None = None,
                  log: Callable[[str], None] = print) -> SpeechEngine:
-    """Собрать движок со звуковой картой. Silero грузится несколько секунд.
+    """Build an engine with a sound card. Silero loads in a few seconds.
 
-    engine: qwen — Qwen3-TTS через сервер CrispASR; сервер поднимается в фоне,
-    пока он не готов (и при его сбое) звучит Silero. Готовность: engine.router.qwen.ready.
+    engine: qwen - Qwen3-TTS via the CrispASR server; the server starts in the background,
+    and Silero speaks until it is ready (and if it fails). Readiness: engine.router.qwen.ready.
     """
     from dataclasses import replace
 
@@ -48,7 +48,7 @@ def build_engine(config: SpeechConfig,
         male, female, default_voice = q.male, q.female, q.default_voice
         minor = {"patterns": config.silero_speakers, "pools": {"male": config.male, "female": config.female}}
         assignments = config.assignments_file
-        if assignments is not None:  # у Qwen свои голоса — свой файл назначений
+        if assignments is not None:  # Qwen has its own voices - its own assignments file
             assignments = assignments.with_name(assignments.stem + "_qwen" + assignments.suffix)
     else:
         router = TtsRouter(SileroSpeaker(silero, default_voice=config.default_voice))
@@ -69,9 +69,9 @@ def build_engine(config: SpeechConfig,
 
 def speakers_for(speakers: dict[str, dict], male: list[str], female: list[str],
                  clones: bool = False) -> dict[str, dict]:
-    """Голос персонажа другого движка (aidar у Qwen, ryan у Silero) заменить полом этого голоса.
+    """A character's voice from another engine (aidar in Qwen, ryan in Silero) is replaced by this engine's voice of the same gender.
 
-    clones: движок Qwen с клонами — любой клон (m_… / f_…) свой, даже если его нет в пулах."""
+    clones: the Qwen engine with clones - any clone (m_... / f_...) is kept as is, even if it is not in the pools."""
     from .qwen import FEMALE_VOICES, MALE_VOICES, split_voice, voice_gender
     from .silero import VOICES as SILERO
 

@@ -1,9 +1,9 @@
-"""Камера телефона через сервер scrcpy: сырой H.264 по USB (adb), без окна scrcpy.
+"""Phone camera via the scrcpy server: raw H.264 over USB (adb), without the scrcpy window.
 
-Сервер scrcpy запускается на телефоне в режиме raw_stream и отдаёт голый H.264
-в сокет (adb forward). Мы декодируем его PyAV и держим только самый свежий кадр:
-если обработка не успевает, старые кадры пропускаются, задержка не копится.
-См. https://github.com/Genymobile/scrcpy/blob/master/doc/develop.md#standalone-server
+The scrcpy server runs on the phone in raw_stream mode and sends bare H.264
+into a socket (adb forward). We decode it with PyAV and keep only the freshest frame:
+if processing cannot keep up, old frames are skipped and latency does not build up.
+See https://github.com/Genymobile/scrcpy/blob/master/doc/develop.md#standalone-server
 """
 
 import os
@@ -23,17 +23,17 @@ _DEFAULT_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "sub-reader" 
 
 @dataclass
 class CameraConfig:
-    scrcpy_dir: Path = _DEFAULT_DIR      # папка с adb.exe и scrcpy-server
-    server_version: str = "5.1"          # должна совпадать с версией scrcpy-server
-    camera_facing: str = "back"          # back | front | external (если camera_id не задан)
-    camera_id: str | None = None         # id из `python -m subreader.app --list-cameras`
+    scrcpy_dir: Path = _DEFAULT_DIR      # folder with adb.exe and scrcpy-server
+    server_version: str = "5.1"          # must match the scrcpy-server version
+    camera_facing: str = "back"          # back | front | external (if camera_id is not set)
+    camera_id: str | None = None         # id from `python -m subreader.app --list-cameras`
     camera_size: str = "1920x1080"
     camera_fps: int = 60
     video_bit_rate: int = 8_000_000
-    port: int = 27183                    # локальный порт для adb forward
-    adb_timeout_sec: float = 30.0        # предел одной команды adb
-    connect_timeout_sec: float = 15.0    # сервер scrcpy должен прислать первый кадр за столько
-    frame_timeout_sec: float = 5.0       # камера молчит дольше — обрыв, переподключение
+    port: int = 27183                    # local port for adb forward
+    adb_timeout_sec: float = 30.0        # limit of a single adb command
+    connect_timeout_sec: float = 15.0    # the scrcpy server must send the first frame within this time
+    frame_timeout_sec: float = 5.0       # the camera is silent for longer - a drop, reconnect
 
     @property
     def adb(self) -> str:
@@ -64,7 +64,7 @@ class CameraConfig:
 
 
 def server_command(cfg: CameraConfig) -> list[str]:
-    """Команда для `adb shell`, запускающая сервер scrcpy с сырым H.264 камеры."""
+    """Command for `adb shell` that launches the scrcpy server with the camera's raw H.264."""
     cmd = [f"CLASSPATH={DEVICE_JAR}", "app_process", "/", "com.genymobile.scrcpy.Server",
            cfg.server_version,
            "tunnel_forward=true", "audio=false", "control=false", "cleanup=true",
@@ -79,13 +79,13 @@ def server_command(cfg: CameraConfig) -> list[str]:
 
 
 class H264Decoder:
-    """Поток H.264 (Annex B) произвольными кусками -> кадры BGR."""
+    """H.264 stream (Annex B) in arbitrary chunks -> BGR frames."""
 
     def __init__(self):
         import av
 
         self._ctx = av.CodecContext.create("h264", "r")
-        self._ctx.thread_type = "NONE"  # многопоточное декодирование задерживает кадры
+        self._ctx.thread_type = "NONE"  # multithreaded decoding delays frames
 
     def _decode(self, packets) -> list[np.ndarray]:
         out = []
@@ -105,7 +105,7 @@ class H264Decoder:
 
 
 class FrameReceiver:
-    """Читает H.264 из сокета в фоновом потоке и хранит только последний кадр."""
+    """Reads H.264 from the socket in a background thread and keeps only the last frame."""
 
     def __init__(self, sock: socket.socket):
         self._sock = sock
@@ -150,7 +150,7 @@ class FrameReceiver:
                 self._cond.notify_all()
 
     def get(self, timeout: float = 5.0) -> tuple[np.ndarray, float] | None:
-        """Свежий, ещё не отданный кадр и время его приёма (perf_counter). None — поток кончился или тайм-аут."""
+        """A fresh, not yet returned frame and its arrival time (perf_counter). None - the stream ended or timed out."""
         deadline = time.perf_counter() + timeout
         with self._cond:
             while self._latest_idx == self._given_idx and not self.closed:
@@ -175,9 +175,9 @@ class FrameReceiver:
 
 
 class ScrcpyCameraSource:
-    """Кадры с камеры телефона: (кадр BGR, время приёма perf_counter)."""
+    """Frames from the phone camera: (BGR frame, arrival time perf_counter)."""
 
-    live = True  # время кадров — уже perf_counter, а не время видео
+    live = True  # frame times are already perf_counter, not video time
 
     def __init__(self, cfg: CameraConfig, log=print):
         self.cfg = cfg
@@ -213,7 +213,7 @@ class ScrcpyCameraSource:
                 self.log(f"[scrcpy] {line}")
 
     def _connect(self) -> tuple[np.ndarray, float]:
-        """Сервер поднимается не сразу: adb forward принимает соединение и тут же рвёт его, пока сервер не готов."""
+        """The server does not come up at once: adb forward accepts the connection and drops it right away until the server is ready."""
         deadline = time.perf_counter() + self.cfg.connect_timeout_sec
         while time.perf_counter() < deadline:
             if self._proc and self._proc.poll() is not None:
@@ -262,7 +262,7 @@ class ScrcpyCameraSource:
 
 
 def list_cameras(cfg: CameraConfig) -> str:
-    """Список камер телефона и их разрешений (через scrcpy.exe)."""
+    """List of the phone's cameras and their resolutions (via scrcpy.exe)."""
     exe = Path(cfg.scrcpy_dir) / "scrcpy.exe"
     res = subprocess.run([str(exe), "--list-camera-sizes"], capture_output=True, text=True,
                          encoding="utf-8", errors="replace", timeout=60)

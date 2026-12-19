@@ -1,4 +1,4 @@
-"""Кадр -> устоявшийся субтитр (сырой текст)."""
+"""Frame -> settled subtitle (raw text)."""
 
 import time
 from dataclasses import dataclass, replace
@@ -15,18 +15,18 @@ from .roi import roi_pixels
 
 @dataclass(frozen=True)
 class RawSubtitle:
-    text: str          # строки текста через "\n", в порядке чтения
-    t_changed: float   # t кадра, где впервые заметили изменение
-    t_settled: float   # t кадра, где субтитр признан устоявшимся
+    text: str          # text lines joined by "\n", in reading order
+    t_changed: float   # t of the frame where a change was first noticed
+    t_settled: float   # t of the frame where the subtitle was considered settled
     ocr_ms: float      # time of the last OCR
     ocr_attempts: int = 1  # how many times the lines were read for this subtitle (early OCR: may exceed 1)
 
 
 class SubtitleReader:
-    """Кадр -> строки текста детектором (без цвета) -> когда строки устоялись, OCR.
+    """Frame -> text lines by the detector (without color) -> once the lines have settled, OCR.
 
-    Где искать: область roi (задаётся при запуске мышью, меняется set_roi) или кадр ниже search_from. Смена субтитра —
-    по рамкам найденных строк и маске их текста (ChangeDetector)."""
+    Where to look: the roi region (set at startup with the mouse, changed by set_roi) or the frame below search_from.
+    A subtitle change - by the boxes of the found lines and the mask of their text (ChangeDetector)."""
 
     def __init__(self, cfg: VisionConfig, recognizer: Recognizer, detector: TextDetector | None = None):
         self.cfg = cfg
@@ -39,11 +39,11 @@ class SubtitleReader:
         self._early_prev: list[str] | None = None  # stripped lines of the previous trial OCR of this change
         self._attempts = 0
         self._t_changed: float | None = None
-        self.last_boxes: list[Box] = []  # рамки строк последнего кадра (для окна предпросмотра)
+        self.last_boxes: list[Box] = []  # line boxes of the last frame (for the preview window)
 
     def set_roi(self, roi: tuple[float, float, float, float] | None) -> None:
-        """Новая область поиска (доли кадра) прямо во время работы; None — всё ниже search_from.
-        Прочитанный субтитр забывается: в новой области его читаем заново."""
+        """A new search region (fractions of the frame) while running; None - everything below search_from.
+        The subtitle already read is forgotten: in the new region we read it again."""
         self.cfg = replace(self.cfg, roi=tuple(roi) if roi else None)
         self.detector = ChangeDetector(self.cfg)
         self._t_changed = None
@@ -58,7 +58,7 @@ class SubtitleReader:
         return frame[oy:], 0, oy
 
     def process(self, frame: np.ndarray, t: float) -> RawSubtitle | None:
-        """Обработать кадр; вернуть субтитр, когда он устоялся и распознан."""
+        """Process a frame; return the subtitle when it has settled and been recognized."""
         region, ox, oy = self._region(frame)
         lines = self.text_detector.detect(region)
         boxes = [ln.box for ln in lines]

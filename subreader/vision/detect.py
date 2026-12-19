@@ -1,9 +1,9 @@
-"""Строки текста в кадре нейросетевым детектором (RapidOCR, DBNet) — без опоры на цвет.
+"""Text lines in a frame by a neural detector (RapidOCR, DBNet) - without relying on color.
 
-Цвет плашки на камере зависит от освещения комнаты, экспозиции и того, что
-просвечивает сквозь полупрозрачную плашку, поэтому строки ищет детектор,
-обученный находить текст на любом фоне. Наклон камеры не выравниваем отдельно:
-детектор отдаёт повёрнутый четырёхугольник строки, crop_line его распрямляет.
+The plate color on a camera depends on room lighting, exposure and what
+shows through the semi-transparent plate, so the lines are found by a detector
+trained to find text on any background. Camera tilt is not straightened separately:
+the detector returns a rotated quadrilateral of the line, crop_line straightens it.
 """
 
 from dataclasses import dataclass
@@ -17,8 +17,8 @@ from .config import VisionConfig
 
 @dataclass(eq=False)
 class TextLine:
-    quad: np.ndarray  # (4, 2) float32: слева сверху, справа сверху, справа снизу, слева снизу
-    box: Box          # описанный прямоугольник
+    quad: np.ndarray  # (4, 2) float32: top-left, top-right, bottom-right, bottom-left
+    box: Box          # bounding rectangle
 
     @property
     def height(self) -> float:
@@ -27,7 +27,7 @@ class TextLine:
 
 
 def order_lines(lines: list[TextLine]) -> list[TextLine]:
-    """Сверху вниз; строки на одной высоте (центры ближе половины высоты) — слева направо."""
+    """Top to bottom; lines at the same height (centers closer than half the height) - left to right."""
     rows: list[list[TextLine]] = []
     for ln in sorted(lines, key=lambda l: (l.box.y0 + l.box.y1) / 2):
         cy = (ln.box.y0 + ln.box.y1) / 2
@@ -41,7 +41,7 @@ def order_lines(lines: list[TextLine]) -> list[TextLine]:
 
 
 def crop_line(img: np.ndarray, quad: np.ndarray) -> np.ndarray:
-    """Вырезать строку по четырёхугольнику и распрямить (снимает наклон камеры)."""
+    """Cut a line out by the quadrilateral and straighten it (removes camera tilt)."""
     q = np.asarray(quad, np.float32)
     w = int(round(max(np.linalg.norm(q[1] - q[0]), np.linalg.norm(q[2] - q[3]))))
     h = int(round(max(np.linalg.norm(q[3] - q[0]), np.linalg.norm(q[2] - q[1]))))
@@ -61,7 +61,7 @@ class TextDetector:
         self.engine = engine
 
     def detect(self, img: np.ndarray) -> list[TextLine]:
-        """Строки текста в изображении (в его координатах), по порядку чтения."""
+        """Text lines in an image (in its coordinates), in reading order."""
         r = self.engine(img, use_det=True, use_cls=False, use_rec=False)
         if r.boxes is None or len(r.boxes) == 0:
             return []

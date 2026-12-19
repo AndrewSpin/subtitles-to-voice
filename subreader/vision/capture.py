@@ -1,11 +1,11 @@
-"""HDMI-карта захвата (USB, UVC) через DirectShow и PyAV.
+"""HDMI capture card (USB, UVC) via DirectShow and PyAV.
 
-Карта (MacroSilicon MS2109, «USB Video») отдаёт MJPEG 1920x1080 до 60 кадр/с; без сжатия
-1080p — только 10 кадр/с, поэтому берём MJPEG. Каждый пакет — готовый JPEG: поток приёма
-только забирает пакеты, распаковывается лишь самый свежий кадр (и только область субтитров — jpeg.py).
-Без сигнала на HDMI карта продолжает слать чёрные кадры.
-Media Foundation (cv2.CAP_MSMF) на этой карте зависал — не используется.
-Список устройств: python -m subreader.app --list-devices
+The card (MacroSilicon MS2109, "USB Video") delivers MJPEG 1920x1080 up to 60 fps; uncompressed
+1080p is only 10 fps, so we take MJPEG. Each packet is a ready JPEG: the receiving thread
+only collects packets, only the freshest frame is decoded (and only the subtitle region - jpeg.py).
+Without an HDMI signal the card keeps sending black frames.
+Media Foundation (cv2.CAP_MSMF) hung on this card - it is not used.
+Device list: python -m subreader.app --list-devices
 """
 
 import re
@@ -19,10 +19,10 @@ from subreader.vision.latest import LatestJpegSource
 
 @dataclass
 class CaptureConfig:
-    device: str = "USB Video"   # имя DirectShow-устройства (--list-devices)
+    device: str = "USB Video"   # DirectShow device name (--list-devices)
     size: str = "1920x1080"
     fps: int = 60
-    silence_timeout_sec: float = 5.0   # карта молчит (нет кадров) дольше — обрыв, переподключение
+    silence_timeout_sec: float = 5.0   # the card is silent (no frames) for longer - a drop, reconnect
 
     @classmethod
     def from_dict(cls, d: dict | None) -> "CaptureConfig":
@@ -50,7 +50,7 @@ class CaptureConfig:
 
 
 def parse_device_list(messages: list[str]) -> list[tuple[str, str]]:
-    """Журнал ffmpeg dshow list_devices -> [(имя, video|audio)]."""
+    """ffmpeg dshow list_devices log -> [(name, video|audio)]."""
     return re.findall(r'"([^"\n]+)"\s*\((video|audio)\)', "".join(messages))
 
 
@@ -62,12 +62,12 @@ def list_devices() -> list[tuple[str, str]]:
         try:
             av.open("dummy", format="dshow", options={"list_devices": "true"})
         except Exception:
-            pass  # ffmpeg всегда завершает list_devices ошибкой
+            pass  # ffmpeg always finishes list_devices with an error
     return parse_device_list([m for _, name, m in logs if name == "dshow"])
 
 
 class DshowReader:
-    """Открытое DirectShow-устройство: итерация -> байты JPEG-пакетов."""
+    """An open DirectShow device: iteration -> bytes of JPEG packets."""
 
     def __init__(self, cfg: CaptureConfig):
         import av
@@ -86,7 +86,7 @@ class DshowReader:
 
 
 class CaptureSource(LatestJpegSource):
-    """Кадры с карты захвата: (кадр BGR, время приёма пакета perf_counter)."""
+    """Frames from the capture card: (BGR frame, packet arrival time perf_counter)."""
 
     name = "Карта захвата"
 
@@ -101,7 +101,7 @@ class CaptureSource(LatestJpegSource):
     def start(self) -> None:
         try:
             self._reader = self._opener(self.cfg)
-        except Exception as e:  # av.error.* — не все наследуют OSError
+        except Exception as e:  # av.error.* - not all of them inherit OSError
             raise RuntimeError(f"Карта захвата «{self.cfg.device}» не открылась: {e}. "
                                "Подключена ли она? Список устройств: --list-devices") from e
         self._thread = threading.Thread(target=self._run, name="capture-rx", daemon=True)
@@ -113,7 +113,7 @@ class CaptureSource(LatestJpegSource):
                 if self._stop:
                     break
                 self._publish(data, time.perf_counter())
-        except Exception as e:  # карту выдернули — reconnecting переподключит
+        except Exception as e:  # the card was unplugged - reconnecting will reconnect
             if not self._stop:
                 self.log(f"Карта захвата: {e}")
         finally:
@@ -124,8 +124,8 @@ class CaptureSource(LatestJpegSource):
             self._finish()
 
     def stop(self) -> None:
-        # поток сам закрывает устройство: закрывать его из другого потока посреди demux небезопасно;
-        # пакеты идут 60/с и без сигнала, так что поток выйдет почти сразу
+        # the thread closes the device itself: closing it from another thread in the middle of demux is unsafe;
+        # packets come at 60/s even without a signal, so the thread exits almost at once
         self._stop = True
         if self._thread is not None and self._thread is not threading.current_thread():
             self._thread.join(timeout=2.0)

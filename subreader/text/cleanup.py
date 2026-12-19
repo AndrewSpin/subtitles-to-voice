@@ -1,11 +1,11 @@
-"""Чистка текста после OCR и отсев повторно распознанных субтитров."""
+"""Cleanup of text after OCR and dropping of re-recognized subtitles."""
 
 import re
 import time
 from difflib import SequenceMatcher
 from typing import Callable
 
-# Латинские буквы, которые OCR путает с похожими русскими
+# Latin letters that OCR confuses with similar Russian ones
 _LATIN_TO_CYR = str.maketrans({
     "A": "А", "B": "В", "C": "С", "E": "Е", "H": "Н", "K": "К", "M": "М",
     "O": "О", "P": "Р", "T": "Т", "X": "Х", "Y": "У",
@@ -29,9 +29,9 @@ def _fix_word(m: re.Match) -> str:
 
 
 def clean(text: str, strip_brackets: bool = True) -> str:
-    """Убрать [пометки], исправить латиницу/0 внутри русских слов, нормализовать пробелы и строки."""
+    """Remove [notes], fix Latin letters/0 inside Russian words, normalize spaces and lines."""
     if strip_brackets:
-        text = _BRACKETS.sub(" ", text)  # пометки вроде [По-испански] не озвучиваем
+        text = _BRACKETS.sub(" ", text)  # notes like [По-испански] are not spoken
     lines = (_SPACES.sub(" ", line).strip() for line in text.splitlines())
     return "\n".join(_WORD.sub(_fix_word, line) for line in lines if line)
 
@@ -41,11 +41,11 @@ def _signature(text: str) -> str:
 
 
 class Deduplicator:
-    """Отсекает субтитр, если похожий уже был за последние window_sec секунд.
+    """Drops a subtitle if a similar one was already seen within the last window_sec seconds.
 
-    Ловит повторное срабатывание на тот же субтитр, мелкие расхождения OCR,
-    «мигание» A -> B -> A на смене кадров и часть недавнего субтитра (OCR на одном кадре
-    прочитал одну строку из двух) — последнее только для текста от min_part_len букв.
+    Catches a repeated trigger on the same subtitle, small OCR discrepancies,
+    "flicker" A -> B -> A at frame changes and part of a recent subtitle (OCR on one frame
+    read one line of two) - the last only for text of min_part_len letters or more.
     """
 
     def __init__(self, threshold: float = 0.85, window_sec: float = 5.0,
@@ -54,7 +54,7 @@ class Deduplicator:
         self.window_sec = window_sec
         self.min_part_len = min_part_len
         self.clock = clock
-        self._recent: dict[str, float] = {}  # сигнатура -> когда видели последний раз
+        self._recent: dict[str, float] = {}  # signature -> when it was last seen
 
     def is_new(self, text: str) -> bool:
         sig = _signature(text)
@@ -64,13 +64,13 @@ class Deduplicator:
         self._recent = {s: t for s, t in self._recent.items() if now - t <= self.window_sec}
         for s in self._recent:
             if SequenceMatcher(None, s, sig).ratio() >= self.threshold or self._part_of(sig, s):
-                self._recent[s] = now  # субтитр ещё на экране — продлеваем
+                self._recent[s] = now  # the subtitle is still on screen - extend
                 return False
         self._recent[sig] = now
         return True
 
     def _part_of(self, sig: str, whole: str) -> bool:
-        """sig почти целиком входит в whole (с поправкой на ошибки OCR)."""
+        """sig almost wholly fits into whole (allowing for OCR errors)."""
         if len(sig) < self.min_part_len or len(sig) >= len(whole):
             return False
         m = SequenceMatcher(None, whole, sig, autojunk=False)

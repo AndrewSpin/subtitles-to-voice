@@ -1,4 +1,4 @@
-"""Сервер CrispASR (Qwen3-TTS): проверка, запуск в отдельном окне, замена старого сервера на порту."""
+"""CrispASR server (Qwen3-TTS): check, launch in a separate window, replacing an old server on the port."""
 
 import json
 import os
@@ -28,7 +28,7 @@ class CrispServer:
             return False
 
     def backend(self) -> str | None:
-        """Модель работающего сервера (поле backend в /v1/models) или None."""
+        """The model of the running server (the backend field in /v1/models) or None."""
         try:
             with urllib.request.urlopen(f"{self.url}/v1/models", timeout=self.cfg.probe_timeout_sec) as r:
                 data = json.loads(r.read()).get("data") or [{}]
@@ -41,7 +41,7 @@ class CrispServer:
         return a[a.index("--backend") + 1] if "--backend" in a[:-1] else None
 
     def stop_port_owner(self) -> None:
-        """Закрыть процесс, который слушает наш порт (только Windows)."""
+        """Close the process that listens on our port (Windows only)."""
         if os.name != "nt":
             return
         out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True,
@@ -64,7 +64,7 @@ class CrispServer:
         if self.cfg.max_frames:
             env["QWEN3_TTS_MAX_FRAMES"] = str(int(self.cfg.max_frames))
         kw = {"env": env}
-        if os.name == "nt":  # отдельное свёрнутое окно; сервер переживает выход программы
+        if os.name == "nt":  # a separate minimized window; the server outlives the program's exit
             si = subprocess.STARTUPINFO()
             si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
             si.wShowWindow = 7  # SW_SHOWMINNOACTIVE

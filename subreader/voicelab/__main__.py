@@ -1,10 +1,10 @@
-"""Страница голосов: прослушать голоса Qwen, назначить персонажам голос и манеру речи.
+"""Voices page: listen to Qwen voices, assign characters a voice and a speech manner.
 
     python -m subreader.voicelab [config.yaml] [--port N]
 
-Открывает браузер на http://127.0.0.1:<voicelab.port, 8092>. Персонажи сохраняются в characters.yaml
-(рядом с config.yaml); приложение берёт их при запуске. Образцы голосов кэшируются
-в %LOCALAPPDATA%/sub-reader/voice_samples.
+Opens the browser at http://127.0.0.1:<voicelab.port, 8092>. Characters are saved to characters.yaml
+(next to config.yaml); the application picks them up at startup. Voice samples are cached
+in %LOCALAPPDATA%/sub-reader/voice_samples.
 """
 
 import argparse
@@ -50,10 +50,10 @@ class Lab:
         self.samples = Path(self.lab_cfg.samples_dir)
         self.chars_path = self.cfg.characters_path(config_path.parent) or config_path.parent / "characters.yaml"
         self.tts = QwenTts(self.cfg.qwen, sample_rate=QWEN_RATE, log=lambda m: print(m, flush=True))
-        self.lock = threading.Lock()  # сервер CrispASR — по одному запросу
+        self.lock = threading.Lock()  # the CrispASR server takes one request at a time
 
     def voice_names(self) -> list[str]:
-        """Голоса сервера: образцы клонов из voice_dir (m_* / f_*) или 9 встроенных."""
+        """Server voices: clone samples from voice_dir (m_* / f_*) or the 9 built-in ones."""
         q = self.cfg.qwen
         if q.voice_dir:
             d = Path(os.path.expandvars(q.voice_dir))
@@ -74,7 +74,7 @@ class Lab:
         return to_wav(audio, QWEN_RATE)
 
     def sample(self, voice: str) -> bytes:
-        # в имени — хэш общего стиля: сменили стиль — образцы синтезируются заново
+        # the name holds a hash of the general style: change the style and the samples are synthesized again
         tag = hashlib.md5(f"{self.cfg.qwen.instructions}|{self.cfg.qwen.server_args}".encode()).hexdigest()[:6]
         f = self.samples / f"{voice}_{tag}.wav"
         if f.is_file():
@@ -85,17 +85,17 @@ class Lab:
         return data
 
     def prepare_samples(self) -> None:
-        """Как только Qwen готов — заранее синтезировать недостающие образцы всех голосов."""
+        """As soon as Qwen is ready - synthesize the missing samples of all voices in advance."""
         if not self.tts.wait_ready(self.cfg.qwen.startup_timeout_sec):
             return
         for v in (*self.cfg.qwen.male[:1], *self.cfg.qwen.female[:1], *self.voice_names()):
             try:
                 self.sample(v)
-            except Exception as e:  # noqa: BLE001 — образец досинтезируется по щелчку
+            except Exception as e:  # noqa: BLE001 — the sample is synthesized on demand on click
                 print(f"образец {v}: {type(e).__name__}: {e}", flush=True)
 
     def seen_names(self) -> list[str]:
-        """Имена из прошлых запусков (назначения голосов), чтобы не вспоминать их."""
+        """Names from previous runs (voice assignments), so that they need not be recalled."""
         names = set()
         af = self.cfg.assignments_file
         if af is not None:
@@ -118,7 +118,7 @@ class Lab:
                 "file": str(self.chars_path)}
 
     def save(self, rows: list[dict]) -> None:
-        # instructions и temperature страница не показывает — сохранить их из файла
+        # the page does not show instructions and temperature - keep them from the file
         old = characters.load(self.chars_path)
         out = {}
         for r in rows:
@@ -145,11 +145,11 @@ def make_handler(lab: Lab):
         def _guard(self, fn):
             try:
                 fn()
-            except Exception as e:  # noqa: BLE001 — показать ошибку на странице
+            except Exception as e:  # noqa: BLE001 — show the error on the page
                 self._json({"error": f"{type(e).__name__}: {e}"}, 500)
 
         def _refuse(self, post: bool) -> bool:
-            """403 на запросы не со своей страницы (CSRF, DNS rebinding); True — запрос отклонён."""
+            """403 for requests not from our own page (CSRF, DNS rebinding); True - the request was rejected."""
             why = check_request(self.headers, self.server.server_address[1], post)
             if why:
                 self._send(403, why.encode("utf-8"), "text/plain; charset=utf-8")
@@ -199,8 +199,8 @@ def main():
     port = a.port or lab.lab_cfg.port
     lab.tts.start_async()
     threading.Thread(target=lab.prepare_samples, name="samples", daemon=True).start()
-    # без повторного использования адреса: под Windows оно позволяет второму экземпляру
-    # занять тот же порт, и запросы уходят то одному, то другому
+    # without address reuse: on Windows it lets a second instance
+    # take the same port, and requests go sometimes to one, sometimes to the other
     ThreadingHTTPServer.allow_reuse_address = False
     try:
         httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(lab))

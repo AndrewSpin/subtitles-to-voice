@@ -1,4 +1,4 @@
-"""Синтез речи Silero v5 (русский) на CPU."""
+"""Silero v5 speech synthesis (Russian) on the CPU."""
 
 import os
 import re
@@ -28,10 +28,10 @@ class SileroTts:
             torch.hub.download_url_to_file(f"https://models.silero.ai/models/tts/ru/{model}.pt", str(path))
         self._model = torch.package.PackageImporter(str(path)).load_pickle("tts_models", "model")
         self._model.to(torch.device(device))
-        self.synth("Прогрев.", "xenia", "medium")  # первый вызов всегда медленный
+        self.synth("Прогрев.", "xenia", "medium")  # the first call is always slow
 
     def synth(self, text: str, voice: str, rate: str) -> np.ndarray:
-        """Моно float32 с частотой self.sample_rate. Текст должен быть уже нормализован."""
+        """Mono float32 at self.sample_rate. The text must already be normalized."""
         if voice not in VOICES:
             raise ValueError(f"неизвестный голос Silero: {voice}")
         if rate not in RATES:

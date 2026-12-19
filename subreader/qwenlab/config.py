@@ -1,4 +1,4 @@
-"""Настройки песочницы Qwen (секция qwenlab в config.yaml)."""
+"""Qwen sandbox settings (the qwenlab section in config.yaml)."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,14 +9,14 @@ from subreader.yamlcfg import fill, load_section
 
 @dataclass
 class QwenLabConfig:
-    port: int = 8094          # порт страницы песочницы (http://127.0.0.1:<port>); флаг --port важнее
-    server_port: int = 8093   # порт собственного сервера CrispASR песочницы; флаг --server-port важнее
-    # дубли (takes), образцы клонов (voices), журнал сервера песочницы
+    port: int = 8094          # sandbox page port (http://127.0.0.1:<port>); the --port flag takes precedence
+    server_port: int = 8093   # port of the sandbox's own CrispASR server; the --server-port flag takes precedence
+    # takes (takes), clone samples (voices), sandbox server log
     data_dir: str = "%LOCALAPPDATA%/sub-reader/qwenlab"
-    server_start_timeout_sec: float = 1800.0  # сколько ждать готовности сервера (с докачкой модели)
-    request_timeout_sec: float = 300.0        # предел ожидания ответа на запрос синтеза
-    transcribe_timeout_sec: float = 600.0     # предел распознавания текста образца
-    app_server_port: int = QwenConfig().port  # сервер программы, который кнопка «Закрыть» останавливает: speech.qwen.port
+    server_start_timeout_sec: float = 1800.0  # how long to wait for the server to be ready (including model download)
+    request_timeout_sec: float = 300.0        # limit for waiting for a synthesis response
+    transcribe_timeout_sec: float = 600.0     # limit for recognizing the sample text
+    app_server_port: int = QwenConfig().port  # the program's server that the "Close" button stops: speech.qwen.port
 
     @classmethod
     def from_dict(cls, d: dict | None, app_server_port: int | None = None) -> "QwenLabConfig":

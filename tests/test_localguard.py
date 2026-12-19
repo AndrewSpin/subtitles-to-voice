@@ -1,4 +1,4 @@
-"""Защита локальных страниц (voicelab, qwenlab) от запросов с чужих сайтов."""
+"""Protection of local pages (voicelab, qwenlab) from requests from foreign sites."""
 
 import http.client
 import json
@@ -16,11 +16,11 @@ def test_check_request_rules():
     assert check_request(ok, 8092, post=False) is None
     assert check_request({"Host": "localhost:8092", "Origin": "http://localhost:8092"}, 8092, post=False) is None
     assert check_request({"Host": "evil.example:8092"}, 8092, post=False)       # DNS rebinding
-    assert check_request({"Host": "127.0.0.1:9999"}, 8092, post=False)          # чужой порт
-    assert check_request({"Host": "127.0.0.1"}, 8092, post=False)               # без порта
+    assert check_request({"Host": "127.0.0.1:9999"}, 8092, post=False)          # a foreign port
+    assert check_request({"Host": "127.0.0.1"}, 8092, post=False)               # no port
     assert check_request({**ok, "Origin": "https://evil.example"}, 8092, post=False)
     assert check_request({**ok, "Origin": "null"}, 8092, post=False)
-    assert check_request(ok, 8092, post=True)                                   # POST без application/json
+    assert check_request(ok, 8092, post=True)                                   # POST without application/json
     assert check_request({**ok, "Content-Type": "text/plain"}, 8092, post=True)
     assert check_request({**ok, "Content-Type": "application/json; charset=utf-8"}, 8092, post=True) is None
 

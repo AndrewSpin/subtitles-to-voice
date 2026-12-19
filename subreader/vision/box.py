@@ -1,4 +1,4 @@
-"""Рамка строки текста."""
+"""Text line box."""
 
 from dataclasses import dataclass
 

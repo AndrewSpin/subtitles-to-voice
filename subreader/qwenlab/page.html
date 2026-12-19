@@ -40,7 +40,7 @@
   .checks label { white-space: normal; }
   .lbl { display: block; font-size: 12px; color: var(--mut); margin-bottom: 2px; }
 
-  /* поля формы: сетка с подписью сверху */
+  /* form fields: a grid with the label on top */
   .group { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px 12px; margin: 12px 0; background: #fafbfc; }
   .group > .gtitle { font-weight: 600; font-size: 13px; margin-bottom: 6px; }
   .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 16px; }
@@ -56,7 +56,7 @@
   .inl input[type=text] { width: 220px; }
   .inl select { max-width: 520px; }
 
-  /* статус сервера */
+  /* server status */
   #srv { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; background: #fff4d6; color: #8a5a00; border: 1px solid #f0d58a; max-width: 780px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
   #srv.loading { background: #fff4d6; color: #8a5a00; border-color: #f0d58a; }
   #srv.ready { background: #dcf5df; color: #14692a; border-color: #9fd9a8; }
@@ -66,7 +66,7 @@
   pre { background: #f1f2f4; border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; max-height: 180px; overflow: auto; font-size: 11px; margin: 6px 0; }
   details summary { cursor: pointer; }
 
-  /* таблицы */
+  /* tables */
   table { border-collapse: collapse; width: 100%; }
   td, th { padding: 3px 7px; border-bottom: 1px solid #e6e8ec; text-align: left; vertical-align: top; }
   th { background: #eef0f3; font-weight: 600; font-size: 12px; color: #444b57; position: sticky; top: 48px; z-index: 5; box-shadow: 0 1px 0 var(--line); }
@@ -254,7 +254,7 @@ function setup() {
   opt($("model"), Object.entries(S.models).map(([k, m]) => [m.title, k]));
 }
 
-let srvDirty = false;  // настройки сервера изменены, но не применены — не затирать их обновлением
+let srvDirty = false;  // server settings are changed but not applied - do not overwrite them on refresh
 const SRV_INPUTS = ["model", "greedy", "max_frames", "codec_cpu", "no_spoken_disclaimer", "extra_args"];
 function markDirty() {
   srvDirty = SRV_INPUTS.some(k => { const e = $(k), v = S.server.options[k];
@@ -429,7 +429,7 @@ function renderPicks() {
 let voicesSig = "";
 function renderVoices() {
   const sig = JSON.stringify(S.clone_voices);
-  if (sig === voicesSig) return;  // не затирать правки текста при обновлении раз в 3 с
+  if (sig === voicesSig) return;  // do not overwrite text edits on the refresh every 3 s
   voicesSig = sig;
   $("cvoices").innerHTML = `<tr><th></th><th>имя</th><th>с</th><th>текст образца</th><th></th></tr>` + S.clone_voices.map(v => `<tr>
     <td><button onclick="playUrl('/api/voice?name=${v.name}')">▶</button></td><td>${esc(v.name)}</td><td>${v.sec}</td>

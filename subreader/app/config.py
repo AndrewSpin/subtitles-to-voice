@@ -1,4 +1,4 @@
-"""Настройки программы в целом (секция app в config.yaml)."""
+"""Settings of the program as a whole (the app section in config.yaml)."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -8,9 +8,9 @@ from subreader.yamlcfg import fill, load_section
 
 @dataclass
 class AppConfig:
-    reconnect_delay_sec: float = 2.0   # пауза перед переподключением живого источника после обрыва
-    finish_wait_sec: float = 3.0       # в конце прогона: сколько ждать, пока озвучка доиграет последние реплики
-    debug_every_sec: float = 2.0       # --debug-dir: снимок кадра раз в столько секунд (и кадр каждого OCR)
+    reconnect_delay_sec: float = 2.0   # pause before reconnecting a live source after a drop
+    finish_wait_sec: float = 3.0       # at the end of a run: how long to wait for the speech to finish the last utterances
+    debug_every_sec: float = 2.0       # --debug-dir: a frame snapshot every this many seconds (and a frame of each OCR run)
     record_max_minutes: float = 20.0   # --record stops after this many minutes (the program keeps running); 0 = no limit
 
     @classmethod

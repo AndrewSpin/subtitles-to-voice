@@ -1,4 +1,4 @@
-"""Настройки страницы голосов (секция voicelab в config.yaml)."""
+"""Voices page settings (the voicelab section in config.yaml)."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -8,8 +8,8 @@ from subreader.yamlcfg import fill, load_section
 
 @dataclass
 class VoicelabConfig:
-    port: int = 8092   # порт страницы голосов (http://127.0.0.1:<port>); флаг --port важнее
-    # кэш синтезированных образцов голосов; в имени файла — хэш общего стиля
+    port: int = 8092   # voices page port (http://127.0.0.1:<port>); the --port flag takes precedence
+    # cache of synthesized voice samples; the file name holds a hash of the general style
     samples_dir: str = "%LOCALAPPDATA%/sub-reader/voice_samples"
 
     @classmethod

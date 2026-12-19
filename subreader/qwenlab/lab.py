@@ -1,4 +1,4 @@
-"""Песочница Qwen3-TTS: дубли со всеми настройками, образцы для клонирования, выбранные варианты."""
+"""Qwen3-TTS sandbox: takes with all settings, cloning samples, picked variants."""
 
 import base64
 import hashlib
@@ -25,8 +25,8 @@ from subreader.speech.tempo import PauseTrimmer, TempoStream
 from .server import MODELS, CrispServer, ServerOptions
 
 NAME_RE = re.compile(r"^[A-Za-z0-9_\-]{1,40}$")
-# настройки дубля, которые уходят на сервер (проверено 15.12.2026: остальные поля — top_k, top_p,
-# min_p, repetition_penalty, frequency_penalty, do_sample — Qwen в CrispASR 0.8.59 не учитывает)
+# take settings that are sent to the server (checked 15.12.2026: the other fields - top_k, top_p,
+# min_p, repetition_penalty, frequency_penalty, do_sample - are ignored by Qwen in CrispASR 0.8.59)
 REQUEST_KEYS = ("voice", "instructions", "seed", "temperature", "max_new_tokens", "server_speed")
 POST_KEYS = ("tempo", "pitch", "max_pause_sec", "lead_silence_sec")
 
@@ -42,7 +42,7 @@ def wav_bytes(pcm16: np.ndarray, rate: int = QWEN_RATE) -> bytes:
 
 
 def decode_audio(data: bytes) -> np.ndarray:
-    """Любой звуковой файл -> int16 моно 24 кГц (PyAV)."""
+    """Any audio file -> int16 mono 24 kHz (PyAV)."""
     import av
 
     out = []
@@ -58,7 +58,7 @@ def decode_audio(data: bytes) -> np.ndarray:
 
 def postprocess(pcm16: np.ndarray, tempo: float = 1.0, pitch: float = 0.0,
                 max_pause_sec: float = 0.0, lead_silence_sec: float = 0.0) -> np.ndarray:
-    """Как в программе: урезание пауз -> высота -> темп без изменения высоты. На выходе int16."""
+    """As in the program: pause trimming -> pitch -> tempo without changing pitch. Output is int16."""
     x = np.asarray(pcm16, dtype=np.int16)
     if max_pause_sec > 0 or lead_silence_sec > 0:
         t = PauseTrimmer(QWEN_RATE, max_pause_sec if max_pause_sec > 0 else 1e9,
@@ -72,16 +72,16 @@ def postprocess(pcm16: np.ndarray, tempo: float = 1.0, pitch: float = 0.0,
 
 
 def max_len_sec(text: str) -> float:
-    """Дольше этого фраза не бывает (с запасом и ~3 с предупреждения «это ИИ» у клонов)."""
+    """A phrase is never longer than this (with margin, plus the ~3 s "this is AI" warning of clones)."""
     return 8.0 + 0.25 * len(text)
 
 
-SILENCE_RMS = 60        # тише этого — тишина (в тишине после сбоя rms ~3, в речи сотни)
-SILENCE_CUT_SEC = 3.0   # столько тишины подряд после начала речи — модель «замолчала», рвём
+SILENCE_RMS = 60        # quieter than this is silence (in silence after a failure rms ~3, in speech hundreds)
+SILENCE_CUT_SEC = 3.0   # this much continuous silence after speech started - the model "went quiet", cut it
 
 
 class SilenceWatch:
-    """Следит за потоком PCM: True, когда после речи идёт SILENCE_CUT_SEC сплошной тишины."""
+    """Watches the PCM stream: True when SILENCE_CUT_SEC of continuous silence follows speech."""
 
     def __init__(self, rate: int = QWEN_RATE, block_sec: float = 0.1):
         self.block = int(rate * block_sec) * 2
@@ -105,7 +105,7 @@ class SilenceWatch:
 
 
 def request_body(p: dict, kind: str) -> dict:
-    """Тело POST /v1/audio/speech из настроек дубля."""
+    """Body of POST /v1/audio/speech from the take settings."""
     body = {"model": "qwen3-tts", "input": p["text"], "language": "ru", "stream": True,
             "response_format": "pcm"}
     if kind != "design" and p.get("voice"):
@@ -122,7 +122,7 @@ def request_body(p: dict, kind: str) -> dict:
     if kind == "clone" and p.get("consent"):
         body["consent_attestation"] = str(p["consent"])
     if kind == "clone" and p.get("no_spoken_disclaimer"):
-        # флаг сервера у клонов не действует (CrispASR 0.8.59) — только поле запроса
+        # the server flag has no effect on clones (CrispASR 0.8.59) - only the request field
         body["spoken_disclaimer"] = False
     return body
 
@@ -130,21 +130,21 @@ def request_body(p: dict, kind: str) -> dict:
 class Lab:
     def __init__(self, root: Path, data_dir: Path, port: int = 8093, cfg: QwenLabConfig | None = None):
         self.cfg = cfg or QwenLabConfig()
-        self.root = root                      # корень проекта: voice_picks.yaml, data/voices
+        self.root = root                      # project root: voice_picks.yaml, data/voices
         self.dir = data_dir                   # %LOCALAPPDATA%/sub-reader/qwenlab
         self.takes = data_dir / "takes"
-        self.voices = data_dir / "voices"     # образцы для клонирования: <имя>.wav + <имя>.txt
+        self.voices = data_dir / "voices"     # cloning samples: <name>.wav + <name>.txt
         self.picks_file = root / "voice_picks.yaml"
         self.server = CrispServer(port, self.voices, data_dir / "server.log",
                                   start_timeout_sec=self.cfg.server_start_timeout_sec)
-        self.lock = threading.Lock()          # сервер — по одному запросу
+        self.lock = threading.Lock()          # the server takes one request at a time
         self.takes.mkdir(parents=True, exist_ok=True)
         self.import_bundled_voices()
 
-    # --- образцы для клонирования ---
+    # --- cloning samples ---
 
     def import_bundled_voices(self) -> None:
-        """Образцы из data/voices (с текстом, если есть) — в папку образцов, если их там нет."""
+        """Samples from data/voices (with text, if present) - into the samples folder, if they are not there yet."""
         self.voices.mkdir(parents=True, exist_ok=True)
         for wav in sorted((self.root / "data" / "voices").glob("*.wav")):
             dst = self.voices / wav.name
@@ -171,7 +171,7 @@ class Lab:
 
     def save_voice(self, name: str, text: str, audio_b64: str | None = None, take: str | None = None,
                    start: float = 0.0, end: float = 0.0) -> None:
-        """Новый образец: из файла (audio_b64) или из дубля (take); без них — только текст."""
+        """A new sample: from a file (audio_b64) or from a take (take); without them - text only."""
         p = self._voice_path(name)
         pcm = None
         if audio_b64:
@@ -197,7 +197,7 @@ class Lab:
         return self._voice_path(name).read_bytes()
 
     def transcribe(self, name: str) -> str:
-        """Текст образца — распознаванием CrispASR (Qwen3-ASR, при первом запуске скачивает модель)."""
+        """Sample text via CrispASR recognition (Qwen3-ASR, downloads the model on first run)."""
         p = self._voice_path(name)
         exe = Path(self.server.exe)
         r = subprocess.run([str(exe), "--backend", "qwen3", "-m", "auto", "--auto-download", "-l", "ru",
@@ -210,7 +210,7 @@ class Lab:
             raise RuntimeError(f"распознавание не удалось (код {r.returncode}): {' / '.join(err)}")
         return text
 
-    # --- дубли ---
+    # --- takes ---
 
     def _take_file(self, take_id: str, kind: str) -> Path:
         if not re.match(r"^[0-9a-z\-]+$", take_id or ""):
@@ -223,7 +223,7 @@ class Lab:
             return np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").copy()
 
     def synth(self, p: dict) -> dict:
-        """Один дубль: запрос к серверу, обработка как в программе, сохранение wav и настроек."""
+        """One take: a request to the server, processing as in the program, saving the wav and settings."""
         if self.server.state != "ready":
             raise RuntimeError("сервер песочницы не готов")
         text = (p.get("text") or "").strip()
@@ -241,9 +241,9 @@ class Lab:
         with self.lock:
             t0 = time.perf_counter()
             first, parts, got, cut, hush = None, [], 0, False, False
-            # зацикливание (бывает при temperature 0): дальше предела не ждём, соединение рвём
+            # looping (happens at temperature 0): we do not wait past the limit, the connection is cut
             limit = int(max_len_sec(text) * QWEN_RATE * 2)
-            # сбой другого рода: модель договорила кусок и дальше генерирует тишину до предела кадров
+            # a different kind of failure: the model finished a piece and keeps generating silence up to the frame limit
             watch = SilenceWatch()
             try:
                 with urllib.request.urlopen(req, timeout=self.cfg.request_timeout_sec) as r:
@@ -308,7 +308,7 @@ class Lab:
             if f.stem not in picked:
                 self.delete_take(f.stem)
 
-    # --- выбранное ---
+    # --- picks ---
 
     def picks(self) -> list[dict]:
         if not self.picks_file.is_file():

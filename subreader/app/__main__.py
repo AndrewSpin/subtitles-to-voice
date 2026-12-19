@@ -1,21 +1,21 @@
-"""Видео, карта захвата или камера телефона -> текст субтитров -> реплики -> озвучка.
+"""Video, capture card or phone camera -> subtitle text -> utterances -> speech.
 
     python -m subreader.app capture|camera|ipcam [--show] [--no-audio] [--roi x0,y0,x1,y1] [--config config.yaml]
-    python -m subreader.app ВИДЕО  [--show] [--no-audio] [--fast]
+    python -m subreader.app VIDEO  [--show] [--no-audio] [--fast]
     python -m subreader.app --list-cameras | --list-devices
 
-capture         HDMI-карта захвата (секция capture в config.yaml);
-camera          камера телефона через scrcpy (секция camera в config.yaml);
-ipcam           камера телефона через приложение IP Webcam, фокус и экспозиция фиксированы (секция ipcam);
---show          окно с кадром, найденными строками и областью поиска (навести телефон);
-                R в окне — заново выделить область поиска мышью;
---roi           область поиска субтитров, доли кадра (иначе с камеры — выделить мышью
-                на первом кадре; Esc — искать во всём кадре ниже vision.search_from);
---fast          для файла: без реального темпа (кадры подряд, как можно быстрее);
---no-audio      не озвучивать (не грузить Silero и Qwen), только печатать.
---no-game-audio capture: не выводить звук игры с карты захвата на колонки (секция game_audio).
-Область поиска в config.yaml не хранится: задаётся при каждом запуске.
-Выход: Ctrl+C в консоли или Esc/q в окне.
+capture         HDMI capture card (the capture section in config.yaml);
+camera          phone camera via scrcpy (the camera section in config.yaml);
+ipcam           phone camera via the IP Webcam app, focus and exposure fixed (the ipcam section);
+--show          window with the frame, found lines and the search region (to aim the phone);
+                R in the window - select the search region again with the mouse;
+--roi           subtitle search region, fractions of the frame (otherwise from a camera - select with the mouse
+                on the first frame; Esc - search the whole frame below vision.search_from);
+--fast          for a file: no real-time pacing (frames back to back, as fast as possible);
+--no-audio      do not speak (do not load Silero and Qwen), only print.
+--no-game-audio capture: do not route game audio from the capture card to the speakers (the game_audio section).
+The search region is not stored in config.yaml: it is set on every run.
+Exit: Ctrl+C in the console or Esc/q in the window.
 """
 
 import argparse
@@ -71,7 +71,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def limit_fps(frames, max_fps: float):
-    """Пропускать кадры чаще max_fps (по времени кадра t); 0 — все кадры."""
+    """Skip frames more often than max_fps (by frame time t); 0 - all frames."""
     if not max_fps or max_fps <= 0:
         yield from frames
         return
@@ -79,13 +79,13 @@ def limit_fps(frames, max_fps: float):
     last = None
     try:
         for frame, t in frames:
-            # допуск 10 %: у файла 30 кадр/с при пределе 15 берётся ровно каждый второй
+            # 10 % tolerance: a 30 fps file with a 15 fps limit takes exactly every second frame
             if last is None or t - last >= period * 0.9:
                 last = t
                 yield frame, t
     finally:
         if hasattr(frames, "close"):
-            frames.close()  # закрыть источник (камеру), когда закрывают нас
+            frames.close()  # close the source (camera) when we are closed
 
 
 LIVE_SOURCES = ("capture", "camera", "ipcam")
@@ -113,8 +113,8 @@ def make_source(source: str, camera_cfg: CameraConfig, fast: bool, ipcam_cfg=Non
 
 
 def reconnecting(make, log=print, delay: float = 2.0, max_retries: int | None = None):
-    """Кадры из источника; живую камеру при обрыве (телефон погас, просел Wi-Fi)
-    переподключаем, а не выходим. Файл читается один раз."""
+    """Frames from the source; a live camera is reconnected on a drop (phone went dark, Wi-Fi sagged)
+    instead of exiting. A file is read once."""
     retries = 0
     while True:
         source = make()
@@ -137,8 +137,8 @@ def reconnecting(make, log=print, delay: float = 2.0, max_retries: int | None = 
 
 
 class DebugSaver:
-    """--debug-dir: снимок кадра раз в every_sec и кадр каждого запуска OCR — чтобы
-    потом посмотреть, что видела камера, когда реплика не распозналась."""
+    """--debug-dir: a frame snapshot every every_sec and a frame of each OCR run, so that we can
+    later see what the camera saw when an utterance was not recognized."""
 
     def __init__(self, folder, every_sec: float = 2.0):
         from pathlib import Path
@@ -163,7 +163,7 @@ class DebugSaver:
 
 
 def roi_from_selection(rect, scale: float, shape) -> tuple[float, float, float, float] | None:
-    """Прямоугольник (x, y, w, h) из окна предпросмотра (масштаб scale) -> доли кадра."""
+    """Rectangle (x, y, w, h) from the preview window (scale scale) -> fractions of the frame."""
     x, y, w, h = rect
     if w <= 0 or h <= 0:
         return None
@@ -172,8 +172,8 @@ def roi_from_selection(rect, scale: float, shape) -> tuple[float, float, float, 
 
 
 def make_decoder(source: str, cfg: VisionConfig, show: bool):
-    """Карта захвата и IP Webcam шлют JPEG: распаковывать только область поиска (jpeg.py).
-    None — распаковывать целиком, как раньше."""
+    """The capture card and IP Webcam send JPEG: decode only the search region (jpeg.py).
+    None - decode the whole frame, as before."""
     if source not in ("capture", "ipcam") or not cfg.decode_roi:
         return None
     from subreader.vision.jpeg import FrameDecoder, load_turbojpeg
@@ -185,13 +185,13 @@ def make_decoder(source: str, cfg: VisionConfig, show: bool):
 
 
 def decode_area(cfg: VisionConfig) -> tuple[float, float, float, float]:
-    """Что распаковывать: область поиска или, если её нет, всё ниже search_from (как SubtitleReader)."""
+    """What to decode: the search region or, if there is none, everything below search_from (as in SubtitleReader)."""
     return tuple(cfg.roi) if cfg.roi else (0.0, cfg.search_from, 1.0, 1.0)
 
 
 def ask_roi(frame: np.ndarray, current=None):
-    """Выделить мышью область поиска субтитров на кадре. Enter — готово; Esc или пустое
-    выделение — оставить current (при запуске — None: весь кадр ниже search_from)."""
+    """Select the subtitle search region on the frame with the mouse. Enter - done; Esc or an empty
+    selection - keep current (at startup - None: the whole frame below search_from)."""
     scale = 960 / frame.shape[1]
     small = cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     print("Обведите мышью область, где бывают субтитры (с запасом), Enter — готово, "
@@ -209,7 +209,7 @@ def ask_roi(frame: np.ndarray, current=None):
 
 
 def draw_overlay(frame: np.ndarray, boxes, text: str, width: int = 960, roi=None) -> np.ndarray:
-    """Уменьшенная копия кадра с найденными строками (текст печатается в консоль: OpenCV не пишет кириллицу)."""
+    """A downscaled copy of the frame with the found lines (the text is printed to the console: OpenCV cannot draw Cyrillic)."""
     k = width / frame.shape[1]
     out = cv2.resize(frame, (width, round(frame.shape[0] * k)), interpolation=cv2.INTER_AREA)
     if roi:
@@ -224,7 +224,7 @@ def draw_overlay(frame: np.ndarray, boxes, text: str, width: int = 960, roi=None
 
 
 def start_game_audio(args):
-    """Звук приставки приходит только в карту захвата: вывести его на колонки."""
+    """The console's audio arrives only in the capture card: route it to the speakers."""
     if args.source != "capture" or args.no_game_audio:
         return None
     from subreader.speech.passthrough import GameAudio, GameAudioConfig
@@ -235,7 +235,7 @@ def start_game_audio(args):
     ga = GameAudio(cfg, log=lambda m: print(m, flush=True))
     try:
         ga.start()
-    except Exception as e:  # без звука игры распознавание и озвучка всё равно нужны
+    except Exception as e:  # without game audio, recognition and speech are still needed
         print(f"Звук игры не выведен: {e}", flush=True)
         ga.stop()
         return None
@@ -243,7 +243,7 @@ def start_game_audio(args):
 
 
 def build_engine_for(args, speech_cfg: SpeechConfig, tracker: LatencyTracker):
-    """Движок озвучки (Silero + Qwen) или None при --no-audio."""
+    """The speech engine (Silero + Qwen) or None with --no-audio."""
     if args.no_audio:
         return None
     from subreader.speech import build_engine
@@ -252,9 +252,9 @@ def build_engine_for(args, speech_cfg: SpeechConfig, tracker: LatencyTracker):
     engine = build_engine(speech_cfg, on_event=tracker.on_event, log=lambda m: print(m, flush=True))
     qwen_router = getattr(engine.router, "qwen", None)
     if qwen_router is not None:
-        qwen_router.tts.log_ahead = True  # замер рывков: какой запас звука был нужен
+        qwen_router.tts.log_ahead = True  # stutter measurement: how much audio headroom was needed
     if speech_cfg.engine == "qwen" and args.source not in LIVE_SOURCES:
-        # видео не ждёт: без этого первые реплики файла прозвучат голосом Silero
+        # the video does not wait: otherwise the first lines of the file would be spoken by Silero
         print("Жду Qwen...", flush=True)
         if not engine.router.qwen.tts.wait_ready(speech_cfg.qwen.startup_timeout_sec):
             print("Qwen не готов, озвучка Silero", flush=True)
@@ -262,9 +262,9 @@ def build_engine_for(args, speech_cfg: SpeechConfig, tracker: LatencyTracker):
 
 
 def build_reader(vision_cfg: VisionConfig) -> SubtitleReader:
-    """Читатель субтитров: детектор строк RapidOCR + распознавание (Windows OCR или RapidOCR)."""
+    """The subtitle reader: RapidOCR line detector + recognition (Windows OCR or RapidOCR)."""
     print("Загрузка OCR...", flush=True)
-    ocr_engine = make_engine(vision_cfg)  # RapidOCR: детектор строк (и распознавание, если ocr_engine: rapid)
+    ocr_engine = make_engine(vision_cfg)  # RapidOCR: line detector (and recognition if ocr_engine: rapid)
     recognizer = make_recognizer(vision_cfg, ocr_engine, log=lambda m: print(m, flush=True))
     print(f"Распознавание строк: {'Windows OCR' if type(recognizer).__name__ == 'WindowsRecognizer' else 'RapidOCR'}",
           flush=True)
@@ -272,11 +272,11 @@ def build_reader(vision_cfg: VisionConfig) -> SubtitleReader:
 
 
 def handle_subtitle(raw, frame_live: bool, t_first: float, processor, engine, tracker: LatencyTracker) -> tuple[int, str]:
-    """Устоявшийся субтитр -> реплики -> озвучка; печатает строки о задержке.
-    Возвращает (число реплик, текст последней или пустая строка)."""
+    """A settled subtitle -> utterances -> speech; prints latency lines.
+    Returns (number of utterances, text of the last one or an empty string)."""
     now = time.perf_counter()
-    # у камеры t — уже perf_counter приёма кадра; у файла — время видео,
-    # смена случилась на (t_settled - t_changed) раньше текущего момента
+    # for a camera t is already the perf_counter of frame arrival; for a file it is video time,
+    # the change happened (t_settled - t_changed) before the current moment
     t_change_clock = raw.t_changed if frame_live else now - (raw.t_settled - raw.t_changed)
     utts = processor.process(raw.text, t_detected=t_change_clock)
     settle_ms = (raw.t_settled - raw.t_changed) * 1000
@@ -318,7 +318,7 @@ def main(argv: list[str] | None = None) -> None:
 
     app_cfg = AppConfig.from_yaml(args.config)
     vision_cfg = VisionConfig.from_yaml(args.config)
-    vision_cfg.roi = args.roi  # область только на этот запуск, из config.yaml не берётся
+    vision_cfg.roi = args.roi  # the region is for this run only, it is not taken from config.yaml
     speech_cfg = SpeechConfig.from_yaml(args.config)
     processor = build_processor(TextConfig.from_yaml(args.config),
                                 known_names=list(speech_cfg.speakers))
@@ -328,7 +328,7 @@ def main(argv: list[str] | None = None) -> None:
 
     from subreader.app.keepawake import allow_sleep, keep_awake
 
-    if keep_awake():  # иначе ноутбук через время засыпает и всё начинает тормозить
+    if keep_awake():  # otherwise the laptop falls asleep after a while and everything starts to lag
         print("Сон и отключение экрана запрещены, пока программа работает", flush=True)
     game_audio = start_game_audio(args)
     engine = build_engine_for(args, speech_cfg, tracker)
@@ -343,7 +343,7 @@ def main(argv: list[str] | None = None) -> None:
 
     if decoder is not None:
         print("Распаковка кадра: только область поиска (libjpeg-turbo)", flush=True)
-        if vision_cfg.roi is not None:  # иначе первый кадр целиком: на нём выделяют область
+        if vision_cfg.roi is not None:  # otherwise the first full frame: the region is selected on it
             decoder.roi = decode_area(vision_cfg)
     recorder = None
     if args.record:
@@ -367,7 +367,7 @@ def main(argv: list[str] | None = None) -> None:
     proc_total = 0.0
     last_text = ""
     t_first = None
-    cpu0, wall0 = time.process_time(), time.perf_counter()  # процессор всего процесса (все потоки)
+    cpu0, wall0 = time.process_time(), time.perf_counter()  # CPU time of the whole process (all threads)
     try:
         for frame, t in source:
             if frames == 0:
@@ -395,11 +395,11 @@ def main(argv: list[str] | None = None) -> None:
                 key = cv2.waitKey(1) & 0xFF
                 if key in (27, ord("q")):
                     break
-                if key in (ord("r"), ord("R"), 0xEA, 0xCA):  # R или «к» в русской раскладке
+                if key in (ord("r"), ord("R"), 0xEA, 0xCA):  # R or its Russian-layout equivalent
                     set_roi(ask_roi(frame, reader.cfg.roi))
             tracker.report_ready()
         if engine is not None and tracker.pending:
-            time.sleep(app_cfg.finish_wait_sec)  # дать озвучке дойти до конца
+            time.sleep(app_cfg.finish_wait_sec)  # let the speech play to the end
             tracker.report_rest()
     except KeyboardInterrupt:
         pass

@@ -1,17 +1,17 @@
-"""Замер: RapidOCR (как в программе) против встроенного OCR Windows (Windows.Media.Ocr).
+"""Measurement: RapidOCR (as in the program) versus the built-in Windows OCR (Windows.Media.Ocr).
 
-Кадры — jpg из папки (по умолчанию tests/fixtures/frames). Для каждого кадра строки ищет
-детектор программы (TextDetector), затем одни и те же вырезанные строки читают оба движка.
-Windows OCR сам ищет текст, поэтому у него два режима: по строкам и вся полоса субтитров
-(описанный прямоугольник строк) одним вызовом. Плюс весь кадр ниже search_from: детектор+OCR
-RapidOCR против одного вызова Windows OCR.
+Frames - jpg files from a folder (default tests/fixtures/frames). For each frame the lines are found by
+the program's detector (TextDetector), then the same cropped lines are read by both engines.
+Windows OCR finds text itself, so it has two modes: by lines and the whole subtitle strip
+(the bounding rectangle of the lines) in one call. Plus the whole frame below search_from: RapidOCR
+detector+OCR versus a single Windows OCR call.
 
-Время: стена (perf_counter) и процессор (process_time, все потоки процесса — Windows OCR
-работает в нашем процессе). Медиана и p95 по повторам.
+Time: wall (perf_counter) and CPU (process_time, all threads of the process - Windows OCR
+runs inside our process). Median and p95 over the repeats.
 
-Запуск из PowerShell в корне проекта:
-  & "$env:LOCALAPPDATA\\sub-reader\\venv\\Scripts\\python.exe" tools\\winocr_bench.py [папка] [--repeat N]
-Нужны пакеты winrt-Windows.Media.Ocr (и соседние winrt-*) и языковой пакет OCR ru в Windows.
+Run from PowerShell in the project root:
+  & "$env:LOCALAPPDATA\\sub-reader\\venv\\Scripts\\python.exe" tools\\winocr_bench.py [folder] [--repeat N]
+Needs the winrt-Windows.Media.Ocr packages (and the neighboring winrt-*) and the OCR language pack ru in Windows.
 """
 
 import argparse
@@ -66,7 +66,7 @@ def rapid_full(engine, img: np.ndarray, min_score: float) -> list[str]:
 
 
 async def timed(fn, repeat: int):
-    """(результат, [мс стены], [мс процессора])"""
+    """(result, [wall ms], [CPU ms])"""
     walls, cpus, out = [], [], None
     for _ in range(repeat):
         c0, t0 = time.process_time(), time.perf_counter()
@@ -84,7 +84,7 @@ def p95(xs):
 
 
 def norm(s: str) -> str:
-    # Windows OCR разбивает слова пробелами иначе, поэтому сравниваем без пробелов
+    # Windows OCR splits words with spaces differently, so we compare without spaces
     return "".join(s.split()).casefold()
 
 
@@ -104,7 +104,7 @@ async def main():
     win = OcrEngine.try_create_from_language(Language("ru"))
     if win is None:
         sys.exit("Windows OCR: нет языка ru (поставить языковой пакет OCR)")
-    await win_read(win, np.full((48, 200, 3), 255, np.uint8))  # прогрев
+    await win_read(win, np.full((48, 200, 3), 255, np.uint8))  # warm-up
 
     stats = {k: ([], []) for k in ("rapid_lines", "win_lines", "win_band", "rapid_full", "win_full")}
     sims_lines, sims_band = [], []
@@ -116,7 +116,7 @@ async def main():
         region = frame[int(frame.shape[0] * cfg.search_from):]
         lines = detector.detect(region)
 
-        # весь кадр ниже search_from: детектор + OCR
+        # the whole frame below search_from: detector + OCR
         rf, w, c = await timed(lambda: rapid_full(rapid, region, cfg.min_score), args.repeat)
         stats["rapid_full"][0].extend(w); stats["rapid_full"][1].extend(c)
         wf, w, c = await timed(lambda: win_read(win, region), args.repeat)

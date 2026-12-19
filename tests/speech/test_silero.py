@@ -1,4 +1,4 @@
-"""Интеграционные тесты: настоящая модель Silero (скачана в %LOCALAPPDATA%/sub-reader/models)."""
+"""Integration tests: the real Silero model (downloaded to %LOCALAPPDATA%/sub-reader/models)."""
 
 import numpy as np
 import pytest
@@ -26,7 +26,7 @@ def test_fast_rate_is_shorter(tts):
 
 
 def test_ssml_special_chars_do_not_break_fast_rate(tts):
-    # при rate != medium текст уходит в SSML — & и < должны экранироваться
+    # with rate != medium the text goes into SSML - & and < must be escaped
     audio = tts.synth("Он & она < тут.", "baya", "fast")
     assert len(audio) > 0
 

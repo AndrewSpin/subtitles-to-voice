@@ -16,7 +16,7 @@ from subreader.speech.voices import VoiceResolver
 SR = 48000
 
 
-# --- темп ---
+# --- tempo ---
 
 @pytest.mark.parametrize("rate, tempo", [("medium", 1.0), ("115%", 1.15), ("150%", 1.5), ("x-fast", 1.5)])
 def test_rate_to_tempo(rate, tempo):
@@ -45,23 +45,23 @@ def test_tempo_stream_shortens_and_resamples(tempo):
 
 
 def test_tempo_keeps_pitch():
-    """atempo, а не перемотка: основная частота та же."""
+    """atempo, not a plain speed-up: the fundamental frequency is the same."""
     ts = TempoStream(QWEN_RATE, SR, 1.25)
     y = np.concatenate([ts.feed(_tone(2.0, hz=200.0)), ts.flush()])
     spec = np.abs(np.fft.rfft(y[SR // 4: SR // 4 + SR]))
-    assert np.argmax(spec) == pytest.approx(200, abs=3)  # бин = 1 Гц на окне в 1 с
+    assert np.argmax(spec) == pytest.approx(200, abs=3)  # bin = 1 Hz on a 1 s window
 
 
 def test_tempo_streams_before_end():
     ts = TempoStream(QWEN_RATE, SR, 1.15)
     first = ts.feed(_tone(0.3))
-    assert len(first) > 0  # звук выходит, не дожидаясь конца фразы
+    assert len(first) > 0  # sound comes out without waiting for the end of the phrase
 
 
-# --- клиент сервера ---
+# --- server client ---
 
 class _FakeServer:
-    """Поддельный CrispASR: /v1/models и потоковый /v1/audio/speech."""
+    """A fake CrispASR: /v1/models and streaming /v1/audio/speech."""
 
     def __init__(self, sec=0.5, fail=False, lead=0.0):
         self.requests: list[dict] = []
@@ -87,7 +87,7 @@ class _FakeServer:
                 self.send_header("Content-Type", "audio/pcm")
                 self.end_headers()
                 pcm = np.concatenate([np.zeros(int(lead * QWEN_RATE), dtype=np.int16), _tone(sec)]).tobytes()
-                for i in range(0, len(pcm), 4801):  # нечётные куски: половинки сэмплов на границах
+                for i in range(0, len(pcm), 4801):  # odd chunks: half samples at the boundaries
                     self.wfile.write(pcm[i:i + 4801])
                     self.wfile.flush()
 
@@ -117,10 +117,10 @@ def test_qwen_synth_stream(server):
     assert req["voice"] == "serena" and req["input"] == "Привет." and req["stream"] is True
     assert req["response_format"] == "pcm"
     assert req["instructions"] == QwenConfig().instructions
-    assert "speed" not in req  # скорость — у нас, не на сервере
-    assert "temperature" not in req  # своя у сервера
-    assert req["consent_attestation"]  # клоны: без согласия сервер не синтезирует
-    assert req["spoken_disclaimer"] is False  # без голосового «это ИИ» в начале
+    assert "speed" not in req  # the speed is on our side, not the server's
+    assert "temperature" not in req  # the server's own
+    assert req["consent_attestation"]  # clones: without consent the server does not synthesize
+    assert req["spoken_disclaimer"] is False  # without the spoken "this is AI" at the start
 
 
 def test_no_consent_without_voice_dir(server):
@@ -131,7 +131,7 @@ def test_no_consent_without_voice_dir(server):
 
 
 def test_character_instructions_and_temperature(server):
-    # без пакетов: в настоящей папке голосов может лежать m_tovarisch_p.gguf
+    # without packs: the real voices folder may hold m_tovarisch_p.gguf
     q = QwenTts(QwenConfig(port=server.port, start_server=False, use_packs=False), sample_rate=SR,
                 log=lambda m: None)
     list(q.synth_stream("Привет.", "m_tovarisch", "115%", instructions="Flat.", temperature=0.5))
@@ -160,13 +160,13 @@ def test_xvec_pack_preferred_over_full_pack(server, tmp_path):
     q = QwenTts(QwenConfig(port=server.port, start_server=False, voice_dir=str(tmp_path)), sample_rate=SR,
                 log=lambda m: None)
     assert q.server_voice("f_a") == "f_a_x"
-    assert q.server_voice("m_b") == "m_b_p"  # _x нет — пакет с образцом
+    assert q.server_voice("m_b") == "m_b_p"  # no _x - the pack with the sample
     q2 = QwenTts(QwenConfig(port=server.port, start_server=False, voice_dir=str(tmp_path), pack_suffixes=["_p"]),
                  sample_rate=SR, log=lambda m: None)
     assert q2.server_voice("f_a") == "f_a_p"
 
 
-# --- длинная фраза: части по концам предложений ---
+# --- long phrase: parts at sentence ends ---
 
 def test_split_long_only_at_sentence_ends():
     t = "Если они смогут на ней заработать, им будет насрать, откуда она взялась. Просто успокоим их, и все."
@@ -177,12 +177,12 @@ def test_split_long_only_at_sentence_ends():
 
 
 def test_split_long_keeps_one_sentence_and_short_text():
-    # запятые, тире и пробелы — не границы
+    # commas, dashes and spaces are not boundaries
     t = "Если хочешь разориться на черную икру и прочую херню с золотой посыпкой, то пожалуйста."
     assert split_long(t) == [t]
-    assert split_long("Купим что-нибудь? Для квартиры.") == ["Купим что-нибудь? Для квартиры."]  # короткая
+    assert split_long("Купим что-нибудь? Для квартиры.") == ["Купим что-нибудь? Для квартиры."]  # short
     assert split_long("Длинная фраза номер один без конца, а дальше, ну... ещё и ещё много текста тут") == \
-        ["Длинная фраза номер один без конца, а дальше, ну... ещё и ещё много текста тут"]  # «ну...» со строчной
+        ["Длинная фраза номер один без конца, а дальше, ну... ещё и ещё много текста тут"]  # "ну..." in lowercase
 
 
 def test_split_long_no_tiny_parts():
@@ -206,8 +206,8 @@ def test_head_start_grows_with_longest_part():
     one = "Если хочешь разориться на черную икру и прочую херню с золотой посыпкой, то пожалуйста."  # 87
     assert q.head_start_sec(one) == pytest.approx(0.15 + (87 - 50) * 0.012)
     two = "Если они смогут на ней заработать, им будет насрать, откуда она взялась. Просто успокоим их, и все."
-    assert q.head_start_sec(two) == pytest.approx(0.15 + (72 - 50) * 0.012)  # по длинной части, не по всей
-    assert q.head_start_sec("а" * 400) == pytest.approx(1.0)  # предел
+    assert q.head_start_sec(two) == pytest.approx(0.15 + (72 - 50) * 0.012)  # by the long part, not the whole
+    assert q.head_start_sec("а" * 400) == pytest.approx(1.0)  # the limit
 
 
 def test_long_phrase_goes_as_parts(server):
@@ -217,7 +217,7 @@ def test_long_phrase_goes_as_parts(server):
     audio = np.concatenate(list(q.synth_stream(t, "serena", "100%")))
     assert [r["input"] for r in server.requests] == ["В Капри? И какой декор, например?",
                                                      "Большую люстру рядом с пилоном? Персидский ковер?"]
-    assert len(audio) / SR == pytest.approx(1.0, rel=0.05)  # две части по 0,5 с
+    assert len(audio) / SR == pytest.approx(1.0, rel=0.05)  # two parts of 0.5 s
     assert q.timing["request"] < q.timing["first_byte"] < q.timing["first_out"]
     q.cfg.split_min_chars = 0
     list(q.synth_stream(t, "serena", "100%"))
@@ -245,8 +245,8 @@ def test_virtual_voice_sends_base_and_shifts_pitch(server):
     y = q.synth("Привет.", "ryan+12", "100%")
     assert server.requests[-1]["voice"] == "ryan"
     assert len(y) / SR == pytest.approx(0.5, rel=0.05)
-    spec = np.abs(np.fft.rfft(y[SR // 8: SR // 8 + SR // 4]))  # шаг 4 Гц
-    assert np.argmax(spec) * 4 == pytest.approx(400, abs=12)  # 200 Гц на октаву выше
+    spec = np.abs(np.fft.rfft(y[SR // 8: SR // 8 + SR // 4]))  # step 4 Hz
+    assert np.argmax(spec) * 4 == pytest.approx(400, abs=12)  # 200 Hz an octave higher
 
 
 def test_runaway_phrase_is_cut():
@@ -279,7 +279,7 @@ def test_qwen_warms_every_voice_once(server):
 
 def test_backend_of_running_server(server):
     q = QwenTts(QwenConfig(port=server.port, start_server=False), sample_rate=SR, log=lambda m: None)
-    assert q.backend() is None  # поддельный сервер модель не сообщает
+    assert q.backend() is None  # the fake server does not report a model
     assert q.wanted_backend() == "qwen3-tts-1.7b-base"
 
 
@@ -294,7 +294,7 @@ def test_qwen_without_server_stays_not_ready():
     assert any("Silero" in m for m in logs)
 
 
-# --- переключение на Silero ---
+# --- switching to Silero ---
 
 class _Silero:
     sample_rate = SR
@@ -381,7 +381,7 @@ def test_qwen_error_marks_server_failed():
     assert p.failed == 1 and not p.ready and router.pick("serena") is router.default
 
 
-# --- очередь с потоковым синтезом ---
+# --- queue with streaming synthesis ---
 
 class _StreamTts:
     def __init__(self, n=3, fail_at=None):
@@ -432,7 +432,7 @@ def test_engine_streams_chunks_with_single_start_and_end():
     eng, player, events = _engine(_StreamTts(n=3))
     eng.say(Utterance(seq=1, text="Стой. Кто идёт?"))
     eng.run_once()
-    assert len([p for p in player.pieces if len(p)]) == 3  # вся реплика одним запросом, 3 куска
+    assert len([p for p in player.pieces if len(p)]) == 3  # the whole utterance in one request, 3 chunks
     assert [e.kind for e in events] == ["queued", "synth_start", "synth_done", "audio_start", "audio_end"]
     assert events[2].info == "qwen"
 
@@ -443,7 +443,7 @@ def test_engine_stream_error_still_ends_utterance():
     eng.say(Utterance(seq=1, text="Стой."))
     eng.run_once()
     assert [e.kind for e in events] == ["queued", "synth_start", "synth_done", "audio_start", "error", "audio_end"]
-    assert sil.calls == []  # уже звучавшую фразу Silero не повторяет
+    assert sil.calls == []  # a phrase that already sounded is not repeated by Silero
 
 
 def test_engine_qwen_error_before_audio_speaks_default():
@@ -456,7 +456,7 @@ def test_engine_qwen_error_before_audio_speaks_default():
     assert events[2].info == "silero" and q.failed == 1
 
 
-# --- конфиг ---
+# --- config ---
 
 def test_config_qwen_section():
     c = SpeechConfig.from_dict({"engine": "qwen", "qwen": {"port": 9000, "voices": {"female": ["vivian"]},
@@ -472,7 +472,7 @@ def test_config_rejects_unknown_engine():
         SpeechConfig.from_dict({"engine": "xtts"})
 
 
-# --- персонажи и манера речи ---
+# --- characters and speech manner ---
 
 def test_engine_passes_character_style():
     tts = _StreamTts(n=1)
@@ -568,19 +568,19 @@ def test_voicelab_state_and_save(tmp_path, monkeypatch):
     characters.save(lab.chars_path, {"Лусия": {"voice": "f_lucia", "instructions": "Свой стиль."}})
     lab.save([{"name": "Лусия", "voice": "f_lucia", "style": "Весёлая"}])
     st = lab.state()
-    # instructions на странице нет — сохранилось из файла
+    # there is no instructions on the page - it was kept from the file
     assert st["characters"] == [{"name": "Лусия", "voice": "f_lucia", "style": "Весёлая",
                                  "instructions": "Свой стиль."}]
-    assert st["seen"] == ["Работники"]  # Лусия уже в персонажах
+    assert st["seen"] == ["Работники"]  # Лусия is already among the characters
     assert {v["name"] for v in st["voices"] if v["main"]} == {"m_tovarisch_s", "f_lucia"}
     assert {"f_new": "female", "m_tovarisch_s": "male"}.items() <= {v["name"]: v["gender"] for v in st["voices"]}.items()
     assert st["ready"] is False
 
 
-# --- паузы, высота, скорость персонажа ---
+# --- pauses, pitch, character speed ---
 
 def _speech_with_pauses():
-    """0,4 с тишины, 0,5 с тона, 0,8 с тишины, 0,5 с тона, 0,3 с тишины."""
+    """0.4 s of silence, 0.5 s of tone, 0.8 s of silence, 0.5 s of tone, 0.3 s of silence."""
     z = lambda sec: np.zeros(int(sec * QWEN_RATE), dtype=np.int16)
     return np.concatenate([z(0.4), _tone(0.5), z(0.8), _tone(0.5), z(0.3)])
 
@@ -591,13 +591,13 @@ def test_pause_trimmer_shortens_pauses_streaming():
     x = _speech_with_pauses()
     tr = PauseTrimmer(QWEN_RATE, max_pause=0.15, lead=0.03)
     y = np.concatenate([tr.feed(x[i:i + 1777]) for i in range(0, len(x), 1777)] + [tr.flush()])
-    # начало 0,03 + тон 0,5 + пауза 0,15 + тон 0,5 + хвост 0,15
+    # start 0.03 + tone 0.5 + pause 0.15 + tone 0.5 + tail 0.15
     assert len(y) / QWEN_RATE == pytest.approx(1.33, abs=0.03)
-    assert np.abs(y[:int(0.05 * QWEN_RATE)]).max() > 0  # звук почти сразу
+    assert np.abs(y[:int(0.05 * QWEN_RATE)]).max() > 0  # sound almost at once
 
 
 def test_tempo_pitch_shift_keeps_duration():
-    ts = TempoStream(QWEN_RATE, SR, 1.0, pitch=12)  # октава вверх
+    ts = TempoStream(QWEN_RATE, SR, 1.0, pitch=12)  # an octave up
     y = np.concatenate([ts.feed(_tone(2.0, hz=200.0)), ts.flush()])
     assert len(y) / SR == pytest.approx(2.0, rel=0.03)
     spec = np.abs(np.fft.rfft(y[SR // 4: SR // 4 + SR]))
@@ -664,7 +664,7 @@ def test_pause_trimmer_keeps_pauses_without_reserve():
     x = _speech_with_pauses()
     tr = PauseTrimmer(QWEN_RATE, max_pause=0.15, lead=0.03)
     y = np.concatenate([tr.feed(x, trim=False), tr.flush()])
-    # начало урезано всегда, пауза 0,8 и хвост 0,3 — целиком
+    # the start is always trimmed, the 0.8 pause and 0.3 tail - whole
     assert len(y) / QWEN_RATE == pytest.approx(0.03 + 0.5 + 0.8 + 0.5 + 0.3, abs=0.03)
 
 
@@ -672,25 +672,25 @@ def test_qwen_keeps_pauses_when_player_is_starving(server):
     q = QwenTts(QwenConfig(port=server.port, start_server=False), sample_rate=SR, log=lambda m: None)
     starving = np.concatenate(list(q.synth_stream("Привет.", "ryan", "100%", ahead=lambda: 0.0)))
     plenty = np.concatenate(list(q.synth_stream("Привет.", "ryan", "100%", ahead=lambda: 5.0)))
-    assert len(starving) == len(plenty)  # в тоне сервера пауз нет — длина та же, вызов не падает
+    assert len(starving) == len(plenty)  # there are no pauses in the server's tone - the length is the same, the call does not fail
 
 
 def test_lead_trimmer_cuts_silence_before_speech_streaming():
     from subreader.speech.tempo import LeadTrimmer
 
-    x = _speech_with_pauses()  # 0,4 с тишины в начале
+    x = _speech_with_pauses()  # 0.4 s of silence at the start
     tr = LeadTrimmer(QWEN_RATE, keep=0.03, max_cut=0.6)
     y = np.concatenate([tr.feed(x[i:i + 1777]) for i in range(0, len(x), 1777)] + [tr.flush()])
-    # срезано только начало: 0,03 + 0,5 + 0,8 (пауза внутри не тронута) + 0,5 + 0,3
+    # only the start is cut: 0.03 + 0.5 + 0.8 (the pause inside is untouched) + 0.5 + 0.3
     assert len(y) / QWEN_RATE == pytest.approx(0.03 + 0.5 + 0.8 + 0.5 + 0.3, abs=0.011)
     assert tr.cut_sec == pytest.approx(0.37, abs=0.011)
-    assert np.abs(y[:int(0.05 * QWEN_RATE)]).max() > 0  # звук почти сразу
+    assert np.abs(y[:int(0.05 * QWEN_RATE)]).max() > 0  # sound almost at once
 
 
 def test_lead_trimmer_never_cuts_more_than_max():
     from subreader.speech.tempo import LeadTrimmer
 
-    x = np.concatenate([np.zeros(QWEN_RATE, dtype=np.int16), _tone(0.5)])  # 1 с тишины
+    x = np.concatenate([np.zeros(QWEN_RATE, dtype=np.int16), _tone(0.5)])  # 1 s of silence
     tr = LeadTrimmer(QWEN_RATE, keep=0.03, max_cut=0.6)
     y = np.concatenate([tr.feed(x[i:i + 2400]) for i in range(0, len(x), 2400)] + [tr.flush()])
     assert tr.cut_sec == pytest.approx(0.6, abs=1e-6)

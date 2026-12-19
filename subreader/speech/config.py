@@ -1,4 +1,4 @@
-"""Настройки модуля озвучки (секция speech в config.yaml)."""
+"""Speech module settings (the speech section in config.yaml)."""
 
 import os
 from dataclasses import dataclass, field, fields
@@ -18,7 +18,7 @@ def _path(value: str | Path | None) -> Path | None:
 
 @dataclass
 class SpeechConfig:
-    engine: str = "silero"   # silero | qwen (Qwen3-TTS через сервер CrispASR, Silero — запасной)
+    engine: str = "silero"   # silero | qwen (Qwen3-TTS via the CrispASR server, Silero is the fallback)
     qwen: QwenConfig = field(default_factory=QwenConfig)
     model: str = "v5_6_ru"
     model_dir: Path | None = field(default_factory=lambda: _path(f"{_LOCAL}/models"))
@@ -28,15 +28,15 @@ class SpeechConfig:
     male: list[str] = field(default_factory=lambda: ["aidar", "eugene"])
     female: list[str] = field(default_factory=lambda: ["baya", "kseniya", "xenia"])
     speakers: dict[str, dict] = field(default_factory=dict)
-    # engine: qwen — второстепенных (имя содержит подстроку, регистр не важен) озвучивает Silero
-    silero_volume: float = 0.2   # громкость Silero (множитель амплитуды): 0.2 — на слух вдвое тише Qwen
+    # engine: qwen - minor characters (the name contains a substring, case-insensitive) are voiced by Silero
+    silero_volume: float = 0.2   # Silero volume (amplitude multiplier): 0.2 - by ear half as loud as Qwen
     silero_speakers: list[str] = field(default_factory=lambda: ["житель", "жители", "местн", "работник", "работниц", "водитель", "турист"])
-    # персонажи со страницы голосов (имя -> voice, style); путь относительно config.yaml
+    # characters from the voices page (name -> voice, style); the path is relative to config.yaml
     characters_file: Path | None = field(default_factory=lambda: Path("characters.yaml"))
     assignments_file: Path | None = field(default_factory=lambda: _path(f"{_LOCAL}/voice_assignments.json"))
     queue: QueuePolicy = field(default_factory=QueuePolicy)
     output_device: int | str | None = None
-    keepalive_db: float | None = None   # неслышимый шум в паузах, напр. -70: не даёт колонкам заснуть
+    keepalive_db: float | None = None   # inaudible noise in the pauses, e.g. -70: keeps the speakers from falling asleep
 
     @classmethod
     def from_dict(cls, d: dict) -> "SpeechConfig":
@@ -79,7 +79,7 @@ class SpeechConfig:
         return f if f.is_absolute() or base is None else base / f
 
     def load_characters(self, base: Path | None = None) -> None:
-        """Добавить персонажей из characters.yaml в speakers (персонажи важнее записей config.yaml)."""
+        """Add the characters from characters.yaml to speakers (characters take precedence over config.yaml entries)."""
         from .characters import load
 
         path = self.characters_path(base)

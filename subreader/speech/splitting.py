@@ -1,4 +1,4 @@
-"""Разбиение длинной фразы на части по концам предложений (см. docs/qwen-tts-plan.md)."""
+"""Splitting a long phrase into parts at sentence ends (see docs/qwen-tts-plan.md)."""
 
 import re
 from itertools import combinations
@@ -8,11 +8,11 @@ _SENTENCE_END = re.compile(r"[.!?…]+[»\"”)]*\s+(?=[«\"„(—–-]?\s*[А-
 
 def split_long(text: str, min_chars: int = 60, max_parts: int = 3, target_chars: int = 45,
                min_part_chars: int = 15) -> list[str]:
-    """Длинную фразу — на 2–max_parts части только по концам предложений, части по возможности ровные.
+    """A long phrase into 2..max_parts parts only at sentence ends, parts as even as possible.
 
-    Конец предложения — . ! ? … (с кавычкой или скобкой), за ним пробел и заглавная буква или цифра:
-    «на... ну, ты понял» не делится. Части короче min_part_chars («Да уж...») не отделяются — выигрыша
-    в скорости нет, а интонация рвётся. Короткая фраза или одно предложение — как есть.
+    A sentence end is . ! ? ... (with a quote or bracket), followed by a space and a capital letter or digit:
+    "на... ну, ты понял" is not split. Parts shorter than min_part_chars ("Да уж...") are not separated - there is no gain
+    in speed, and the intonation breaks. A short phrase or a single sentence - as is.
     """
     text = text.strip()
     if min_chars <= 0 or len(text) < min_chars or max_parts < 2:
@@ -29,7 +29,7 @@ def split_long(text: str, min_chars: int = 60, max_parts: int = 3, target_chars:
             if min(lens) < min_part_chars:
                 continue
             longest = max(lens)
-            key = (longest, k)  # ровнее, при равенстве — меньше частей
+            key = (longest, k)  # more even; on a tie - fewer parts
             if best is None or key < best[0]:
                 best = (key, bounds)
     if best is None:

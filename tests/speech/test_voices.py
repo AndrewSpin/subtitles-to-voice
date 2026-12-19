@@ -13,7 +13,7 @@ def make(**kw):
     return VoiceResolver(**kw)
 
 
-# --- пол по имени ---
+# --- gender by name ---
 
 def test_gender_of_common_names():
     assert guess_gender("Мария") == "female"
@@ -35,7 +35,7 @@ def test_gender_of_unknown_names_by_ending():
     assert guess_gender("Кварг") == "male"
 
 
-# --- выбор голоса ---
+# --- voice selection ---
 
 def test_no_speaker_gets_default_voice():
     r = make()
@@ -92,12 +92,12 @@ def test_yo_and_ye_are_same_character():
 
 
 def test_explicit_voice_counts_as_used():
-    # aidar занят Иваном из конфига, новому мужскому персонажу достаётся eugene
+    # aidar is taken by Иван from the config, a new male character gets eugene
     r = make(speakers={"Иван": {"voice": "aidar"}})
     assert r.resolve("Пётр") == "eugene"
 
 
-# --- сохранение назначений между запусками ---
+# --- saving assignments between runs ---
 
 def test_assignments_survive_restart(tmp_path):
     path = tmp_path / "assignments.json"
@@ -110,13 +110,13 @@ def test_assignments_survive_restart(tmp_path):
 
 
 def test_saved_voice_not_in_pool_is_reassigned(tmp_path):
-    # голос убрали из конфига — сохранённое назначение не должно его вернуть
+    # the voice was removed from the config - the saved assignment must not bring it back
     path = tmp_path / "assignments.json"
     make(assignments_path=path, female=["olga_old"]).resolve("Мария")
     assert make(assignments_path=path).resolve("Мария") in FEMALE
 
 
-# --- прогрев ---
+# --- warm-up ---
 
 def test_warmup_loads_morphology_up_front():
     from subreader.speech import voices
@@ -133,7 +133,7 @@ def test_gender_of_role_from_its_noun(role, gender):
     assert guess_gender(role) == gender
 
 
-# --- второстепенные персонажи -> Silero ---
+# --- minor characters -> Silero ---
 
 def _minor(**kw):
     return make(male=["m_a", "m_b"], female=["f_a"], default_voice="m_a",
@@ -154,7 +154,7 @@ def test_minor_speakers_get_silero_voices(name, pool):
 def test_regular_and_character_speakers_keep_main_voices():
     r = _minor(speakers={"Местный Боб": {"voice": "m_b"}})
     assert r.resolve("Иван") in ["m_a", "m_b"]
-    assert r.resolve("Местный Боб") == "m_b"  # персонаж из characters.yaml — не второстепенный
+    assert r.resolve("Местный Боб") == "m_b"  # a character from characters.yaml is not minor
     assert not r.is_minor("Местный Боб")
 
 

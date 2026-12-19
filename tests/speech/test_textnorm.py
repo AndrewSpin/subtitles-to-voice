@@ -2,7 +2,7 @@ from subreader.speech.textnorm import normalize, split_sentences
 
 
 def test_digits_become_words():
-    # Silero молча пропускает цифры: «У меня 25 рублей» звучит как «У меня рублей»
+    # Silero silently skips digits: "У меня 25 рублей" sounds like "У меня рублей"
     assert normalize("У меня 25 рублей.") == "У меня двадцать пять рублей."
 
 
@@ -28,7 +28,7 @@ def test_latin_words_removed():
 
 
 def test_no_letters_gives_empty_string():
-    # на строке из одной пунктуации Silero падает с ValueError
+    # on a string of pure punctuation Silero fails with ValueError
     assert normalize("...") == ""
     assert normalize("♪ ♪") == ""
     assert normalize("   ") == ""

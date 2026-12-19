@@ -62,9 +62,9 @@ def test_slow_consumer_gets_latest_frame_not_backlog():
                         opener=lambda cfg: FakeReader(cfg, delay=0.002))
     it = iter(src)
     next(it)
-    time.sleep(0.2)  # обработка «тормозит»: за это время пришли все кадры
+    time.sleep(0.2)  # processing is "slow": all the frames arrived in the meantime
     frame, _ = next(it)
-    assert int(frame.mean()) >= 230  # последний кадр, а не следующий по очереди
+    assert int(frame.mean()) >= 230  # the last frame, not the next in order
     it.close()
 
 
@@ -97,5 +97,5 @@ def test_stop_early_closes_device():
                         opener=lambda cfg: FakeReader(cfg, packets=[jpeg(1)] * 1000))
     it = iter(src)
     next(it)
-    it.close()  # Ctrl+C / выход: генератор закрыт -> stop()
+    it.close()  # Ctrl+C / exit: the generator is closed -> stop()
     assert FakeReader.instances[-1].closed

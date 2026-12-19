@@ -1,4 +1,4 @@
-"""Выбор голоса по имени говорящего."""
+"""Choosing a voice by the speaker's name."""
 
 import json
 from collections import Counter
@@ -16,17 +16,17 @@ def _morph():
 
 
 def guess_gender(name: str) -> str | None:
-    """Пол по имени: "male", "female" или None, если имя бывает и мужским, и женским (Саша, Женя)."""
+    """Gender by name: "male", "female" or None if the name can be both male and female (Саша, Женя)."""
     words = name.strip().split()
     if not words:
         return None
     word = words[0]
     if len(words) > 1 and not any("Name" in p.tag for p in _morph().parse(word)):
-        # роль («Местные жительницы», «Сотрудница полиции»): пол первого существительного
+        # a role ("Местные жительницы", "Сотрудница полиции"): the gender of the first noun
         for w in words:
             best = _morph().parse(w)[0]
             if best.tag.POS == "NOUN":
-                gender = best.tag.gender or _morph().parse(best.normal_form)[0].tag.gender  # мн. ч. — по лемме
+                gender = best.tag.gender or _morph().parse(best.normal_form)[0].tag.gender  # plural - by the lemma
                 if gender in ("masc", "femn"):
                     return MALE if gender == "masc" else FEMALE
                 break
@@ -34,7 +34,7 @@ def guess_gender(name: str) -> str | None:
     if names:
         best = max(names, key=lambda p: p.score)
         return {"masc": MALE, "femn": FEMALE}.get(best.tag.gender)
-    # имени нет в словаре — по окончанию
+    # the name is not in the dictionary - by the ending
     return FEMALE if word.lower()[-1] in "ая" else MALE
 
 
@@ -43,10 +43,10 @@ def _key(name: str | None) -> str:
 
 
 class VoiceResolver:
-    """Имя говорящего -> голос.
+    """Speaker name -> voice.
 
-    Порядок: голос из конфига -> сохранённое назначение -> голос нужного пола
-    из пула, наименее занятый. Назначения сохраняются в JSON, если задан путь.
+    Order: the voice from the config -> a saved assignment -> a voice of the right gender
+    from the pool, the least used. Assignments are saved to JSON if a path is set.
     """
 
     def __init__(self, male: list[str], female: list[str], default_voice: str,
@@ -55,8 +55,8 @@ class VoiceResolver:
                  minor_patterns: list[str] | None = None,
                  minor_pools: dict[str, list[str]] | None = None):
         self.pools = {MALE: list(male), FEMALE: list(female)}
-        # второстепенные (имя содержит одну из подстрок, напр. «житель», «местн») — голоса minor_pools
-        # (Silero); без minor_pools правило выключено
+        # minor characters (the name contains one of the substrings, e.g. "житель", "местн") - minor_pools voices
+        # (Silero); without minor_pools the rule is off
         self.minor_patterns = [_key(p) for p in (minor_patterns or []) if _key(p)]
         self.minor_pools = {MALE: list((minor_pools or {}).get(MALE, [])),
                             FEMALE: list((minor_pools or {}).get(FEMALE, []))}
@@ -69,7 +69,7 @@ class VoiceResolver:
         }
 
     def warmup(self) -> None:
-        """Загрузить словарь pymorphy3 заранее (~0,5 с), а не на первой реплике."""
+        """Load the pymorphy3 dictionary in advance (~0.5 s) rather than on the first utterance."""
         _morph()
 
     def _explicit(self) -> dict[str, str]:
@@ -90,12 +90,12 @@ class VoiceResolver:
                                  encoding="utf-8")
 
     def style(self, speaker: str | None) -> str | None:
-        """Описание манеры речи персонажа (characters.yaml) или None."""
+        """The character's speech manner description (characters.yaml) or None."""
         return self.speakers.get(_key(speaker), {}).get("style") or None
 
     def params(self, speaker: str | None) -> dict:
-        """Настройки синтеза персонажа для Qwen: style, pitch (полутона), speed (множитель),
-        instructions (свой стиль), temperature."""
+        """The character's synthesis settings for Qwen: style, pitch (semitones), speed (multiplier),
+        instructions (own style), temperature."""
         e = self.speakers.get(_key(speaker), {})
         out = {k: e[k] for k in ("style", "pitch", "speed", "instructions") if e.get(k)}
         if e.get("temperature") is not None:
@@ -103,7 +103,7 @@ class VoiceResolver:
         return out
 
     def is_minor(self, speaker: str | None) -> bool:
-        """Второстепенный персонаж: в имени есть подстрока из minor_patterns и он не в characters."""
+        """A minor character: the name has a substring from minor_patterns and is not in characters."""
         key = _key(speaker)
         if not key or not self.minor_patterns or key in self._explicit():
             return False
@@ -122,7 +122,7 @@ class VoiceResolver:
         if key in self.assigned:
             v = self.assigned[key]
             in_minor = v in self.minor_pools[MALE] or v in self.minor_pools[FEMALE]
-            if in_minor == minor:  # правило поменяли — назначить заново
+            if in_minor == minor:  # the rule was changed - assign again
                 return v
 
         gender = self.speakers.get(key, {}).get("gender") or guess_gender(speaker) or MALE

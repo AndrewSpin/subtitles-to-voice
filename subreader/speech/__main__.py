@@ -1,10 +1,10 @@
-"""Ручная проверка модуля озвучки.
+"""Manual check of the speech module.
 
     python -m subreader.speech [config.yaml]
 
-Ввод: «Имя: текст» или просто «текст». Пустая строка или q — выход.
-Несколько реплик подряд через « | »: «Иван: Стой! | Мария: Не стреляй!» —
-так видно, как работает очередь и ускорение.
+Input: "Name: text" or just "text". An empty line or q - exit.
+Several utterances in a row separated by " | ": "Ivan: Stop! | Maria: Don't shoot!" -
+this shows how the queue and speed-up work.
 """
 
 import sys

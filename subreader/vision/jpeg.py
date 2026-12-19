@@ -1,18 +1,18 @@
-"""Распаковка JPEG-кадра с камеры: целиком или только область поиска субтитров.
+"""Decoding a camera JPEG frame: whole or only the subtitle search region.
 
-Карта захвата и IP Webcam присылают каждый кадр готовым JPEG. Целиком 1920x1080 он
-распаковывается ~10 мс; полоса субтитров внизу кадра (20 % высоты) через libjpeg-turbo
-(tj3SetCroppingRegion) — ~5 мс: строки ниже области не трогаются вовсе, выше — только
-разбираются без пересчёта в пиксели (замер 17.12.2026 на кадрах 1080p в формате карты:
-целиком 10,5 мс через OpenCV, полоса 5,1 мс, всё ниже 30 % высоты 8,0 мс).
+The capture card and IP Webcam deliver each frame as a ready JPEG. Whole, a 1920x1080 one
+decodes in ~10 ms; the subtitle strip at the bottom of the frame (20 % of the height) via libjpeg-turbo
+(tj3SetCroppingRegion) takes ~5 ms: rows below the region are not touched at all, rows above it are only
+parsed without conversion to pixels (measured 17.12.2026 on 1080p frames in the card's format:
+whole 10.5 ms via OpenCV, the strip 5.1 ms, everything below 30 % of the height 8.0 ms).
 
-Чтобы координаты не менялись, область распаковывается прямо в «холст» размером с кадр:
-остальной холст хранит последний целиком распакованный кадр (для окна --show и выбора
-области). Холст переиспользуется: кадр, отданный раньше, перезаписывается следующим —
-обработчик должен закончить с кадром до того, как попросит следующий (так и есть: всё
-в одном потоке).
+So that coordinates do not change, the region is decoded straight into a "canvas" the size of the frame:
+the rest of the canvas keeps the last fully decoded frame (for the --show window and region
+selection). The canvas is reused: a frame handed out earlier is overwritten by the next one -
+the handler must finish with a frame before asking for the next (and it does: everything
+is in one thread).
 
-Без turbojpeg.dll (или decode_roi: false) — как раньше, cv2.imdecode целиком.
+Without turbojpeg.dll (or decode_roi: false) - as before, cv2.imdecode of the whole frame.
 """
 
 import ctypes as C
@@ -28,9 +28,9 @@ _TJINIT_DECOMPRESS = 1
 _TJPARAM_SUBSAMP, _TJPARAM_JPEGWIDTH, _TJPARAM_JPEGHEIGHT = 4, 5, 6
 _TJPF_BGR = 1
 _TJERR_WARNING = 0
-# ширина блока (iMCU) по TJSAMP_*: 444, 422, 420, GRAY, 440, 411, 441
+# block (iMCU) width by TJSAMP_*: 444, 422, 420, GRAY, 440, 411, 441
 _MCU_WIDTH = {0: 8, 1: 16, 2: 16, 3: 8, 4: 8, 5: 32, 6: 8}
-_MARGIN = 16  # px вокруг области
+_MARGIN = 16  # px around the region
 
 
 def default_dll() -> Path:
@@ -42,7 +42,7 @@ class _Region(C.Structure):
 
 
 class TurboJpeg:
-    """Минимальная обёртка TurboJPEG 3 (libjpeg-turbo ≥ 3.0) через ctypes. Один поток."""
+    """A minimal TurboJPEG 3 wrapper (libjpeg-turbo >= 3.0) via ctypes. One thread."""
 
     def __init__(self, dll: str | Path):
         lib = C.CDLL(str(dll))
@@ -65,11 +65,11 @@ class TurboJpeg:
             self._lib.tj3Destroy(h)
 
     def _ok(self, rc: int) -> bool:
-        # предупреждение (битый хвост пакета и т. п.) — картинка всё равно есть
+        # a warning (a corrupt packet tail, etc.) - the picture is there anyway
         return rc == 0 or self._lib.tj3GetErrorCode(self._h) == _TJERR_WARNING
 
     def header(self, buf: bytes) -> tuple[int, int, int] | None:
-        """(ширина, высота, ширина блока) или None, если это не JPEG."""
+        """(width, height, block width) or None if it is not a JPEG."""
         if self._lib.tj3DecompressHeader(self._h, buf, len(buf)) != 0:
             return None
         sub = self._lib.tj3Get(self._h, _TJPARAM_SUBSAMP)
@@ -78,8 +78,8 @@ class TurboJpeg:
 
     def decode_into(self, buf: bytes, out: np.ndarray, x: int = 0, y: int = 0,
                     w: int = 0, h: int = 0) -> bool:
-        """Распаковать область (x, y, w, h) кадра в out[y:y+h, x:x+w] (out — BGR размером с кадр).
-        w = h = 0 — целиком. x должен быть кратен ширине блока. Сначала header()."""
+        """Decode the region (x, y, w, h) of the frame into out[y:y+h, x:x+w] (out - BGR the size of the frame).
+        w = h = 0 - the whole frame. x must be a multiple of the block width. header() first."""
         if self._lib.tj3SetCroppingRegion(self._h, _Region(x, y, w, h)) != 0:
             return False
         pitch = out.strides[0]
@@ -94,7 +94,7 @@ def load_turbojpeg(dll: str | Path | None = None, log=print) -> TurboJpeg | None
         return None
     try:
         return TurboJpeg(path)
-    except (OSError, AttributeError) as e:  # AttributeError — старая libjpeg-turbo без tj3*
+    except (OSError, AttributeError) as e:  # AttributeError - an old libjpeg-turbo without tj3*
         log(f"turbojpeg.dll не загрузилась ({e}): кадр распаковывается целиком")
         return None
 
@@ -104,10 +104,10 @@ def _cv2_decode(buf: bytes) -> np.ndarray | None:
 
 
 class FrameDecoder:
-    """JPEG -> кадр BGR. roi (доли кадра x0, y0, x1, y1) задаёт программа: если задана,
-    распаковывается только она (в холст размером с кадр), иначе кадр целиком.
-    full_every > 0 — раз в столько кадров целиком (свежий фон для окна --show);
-    request_full() — следующий кадр целиком (перед выбором области мышью)."""
+    """JPEG -> BGR frame. roi (fractions of the frame x0, y0, x1, y1) is set by the program: if set,
+    only it is decoded (into a canvas the size of the frame), otherwise the whole frame.
+    full_every > 0 - once every this many frames the whole frame (a fresh background for the --show window);
+    request_full() - the next frame whole (before selecting the region with the mouse)."""
 
     def __init__(self, tj: TurboJpeg | None = None, full_every: int = 0):
         self.tj = tj
@@ -131,15 +131,15 @@ class FrameDecoder:
         full = (self.roi is None or self._want_full or canvas is None or canvas.shape[:2] != (H, W)
                 or (self.full_every > 0 and self._since_full + 1 >= self.full_every))
         if full:
-            # новый холст: кадр, отданный раньше, остаётся целым
+            # a new canvas: a frame handed out earlier stays intact
             canvas = np.empty((H, W, 3), np.uint8)
             if not self.tj.decode_into(buf, canvas):
                 return None
             self._canvas, self._since_full, self._want_full = canvas, 0, False
             return canvas
         x0, y0, x1, y1 = roi_pixels(canvas.shape, self.roi)
-        # запас в блок с каждой стороны: на краю вырезки цвет восстанавливается без соседей
-        # и крайние пиксели отличаются (до ~20 уровней) — пусть это будут пиксели вне области
+        # a block of margin on each side: at the crop edge the color is restored without neighbors
+        # and the edge pixels differ (by up to ~20 levels) - let these be pixels outside the region
         x0, y0 = max(0, x0 - _MARGIN), max(0, y0 - _MARGIN)
         x1, y1 = min(W, x1 + _MARGIN), min(H, y1 + _MARGIN)
         x0 -= x0 % mcu

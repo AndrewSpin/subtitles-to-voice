@@ -1,13 +1,13 @@
-"""Персонажи: имя -> голос Qwen и описание манеры речи (characters.yaml, правится на странице голосов).
+"""Characters: name -> Qwen voice and speech manner description (characters.yaml, edited on the voices page).
 
-Формат:
+Format:
     Джейсон: {voice: ryan, style: "Спокойный, меланхоличный, немногословный", pitch: -2, speed: 1.1}
     Лусия: {voice: serena, style: "Весёлая, задорная, эмоциональная"}
 
-style дописывается к общему стилю speech.qwen.instructions; pitch — сдвиг высоты в полутонах
-(тот же голос звучит ниже/выше — так из одного голоса получаются разные персонажи);
-speed — множитель к общему темпу; instructions — свой стиль вместо общего speech.qwen.instructions;
-temperature — своя температура Qwen.
+style is appended to the general style speech.qwen.instructions; pitch - a pitch shift in semitones
+(the same voice sounds lower/higher - this makes different characters out of one voice);
+speed - a multiplier of the general tempo; instructions - its own style instead of the general speech.qwen.instructions;
+temperature - its own Qwen temperature.
 """
 
 from pathlib import Path
@@ -18,7 +18,7 @@ HEADER = ("# Персонажи: имя -> голос Qwen, манера реч�
 
 
 def _clean(v: dict) -> dict:
-    """voice, style — строки; pitch, speed — числа; пустые и нейтральные (0, 1) — не пишем."""
+    """voice, style - strings; pitch, speed - numbers; empty and neutral ones (0, 1) are not written."""
     out = {}
     for k in ("voice", "style", "instructions"):
         if v.get(k) and str(v[k]).strip():

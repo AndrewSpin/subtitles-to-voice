@@ -1,4 +1,4 @@
-"""Имена голосов Qwen и темп: пол голоса, сдвиг высоты в имени, множитель темпа из строки очереди."""
+"""Qwen voice names and tempo: voice gender, pitch shift in the name, tempo multiplier from the queue string."""
 
 import re
 
@@ -10,13 +10,13 @@ _VIRTUAL = re.compile(r"^([A-Za-z0-9_]+)([+-]\d+(?:\.\d+)?)$")
 
 
 def split_voice(voice: str) -> tuple[str, float]:
-    """«ryan-3» -> ("ryan", -3.0): голос Qwen и сдвиг высоты в полутонах; «ryan» -> ("ryan", 0.0)."""
+    """'ryan-3' -> ("ryan", -3.0): the Qwen voice and the pitch shift in semitones; "ryan" -> ("ryan", 0.0)."""
     m = _VIRTUAL.match(voice)
     return (m.group(1), float(m.group(2))) if m else (voice, 0.0)
 
 
 def voice_gender(voice: str) -> str | None:
-    """Пол голоса Qwen: встроенный — по списку, клон — по приставке имени образца (m_ / f_)."""
+    """Qwen voice gender: built-in - from a list, clone - from the sample name prefix (m_ / f_)."""
     v = split_voice(voice)[0]
     if v in MALE_VOICES or v.startswith("m_"):
         return "male"
@@ -26,7 +26,7 @@ def voice_gender(voice: str) -> str | None:
 
 
 def rate_to_tempo(rate: str) -> float:
-    """Темп очереди -> множитель скорости. Проценты для Qwen точные: 115% = ×1,15."""
+    """Queue tempo -> speed multiplier. Percentages are exact for Qwen: 115% = x1.15."""
     if rate in _NAMED_RATES:
         return _NAMED_RATES[rate]
     m = _PERCENT.match(rate)

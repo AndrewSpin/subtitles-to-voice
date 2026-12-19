@@ -1,8 +1,8 @@
-"""Живой источник сжатых JPEG-кадров: приём в отдельном потоке, распаковывается только свежий кадр.
+"""A live source of compressed JPEG frames: reception in a separate thread, only the fresh frame is decoded.
 
-Если обработка не успевает, старые кадры пропускаются не распакованными — задержка не копится.
-Наследники запускают в start() поток приёма, который зовёт _publish(jpeg, t) на каждый кадр
-и _finish() при конце потока, и останавливают его в stop().
+If processing cannot keep up, old frames are skipped undecoded - latency does not build up.
+Subclasses start the receiving thread in start(), which calls _publish(jpeg, t) on every frame
+and _finish() when the stream ends, and stop it in stop().
 """
 
 import threading
@@ -15,11 +15,11 @@ import numpy as np
 
 class LatestJpegSource:
     live = True
-    name = "Камера"  # для сообщений об ошибках
+    name = "Камера"  # for error messages
 
     def __init__(self, log=print, max_fps: float = 0.0, silence_timeout: float = 5.0, decoder=None):
         self.log = log
-        # JPEG -> кадр; FrameDecoder (jpeg.py) распаковывает только область субтитров
+        # JPEG -> frame; FrameDecoder (jpeg.py) decodes only the subtitle region
         self.decoder = decoder
         self.min_interval = 1.0 / max_fps if max_fps and max_fps > 0 else 0.0
         self.silence_timeout = silence_timeout
@@ -63,13 +63,13 @@ class LatestJpegSource:
             return self._latest
 
     def __iter__(self) -> Iterator[tuple[np.ndarray, float]]:
-        """(кадр BGR, время приёма perf_counter)."""
+        """(BGR frame, arrival time perf_counter)."""
         self.start()
         got = False
         last = None
         try:
             while True:
-                if last is not None and self.min_interval:  # предел кадров/с: ждём, старые не декодируем
+                if last is not None and self.min_interval:  # fps limit: we wait, old frames are not decoded
                     wait = last + self.min_interval - time.perf_counter()
                     if wait > 0:
                         time.sleep(wait)

@@ -1,7 +1,7 @@
-"""Свой сервер CrispASR песочницы: любая модель Qwen3-TTS, перезапуск с другими настройками.
+"""The sandbox's own CrispASR server: any Qwen3-TTS model, restart with different settings.
 
-Работает на своём порту (8093), чтобы не трогать сервер программы (8091): программа подключается
-к 8091 и не должна получить вместо своей модели, например, модель клонирования.
+Runs on its own port (8093) so as not to touch the program's server (8091): the program connects
+to 8091 and must not get, say, a cloning model instead of its own.
 """
 
 import os
@@ -16,8 +16,8 @@ from pathlib import Path
 
 from subreader.speech.qwen import FEMALE_VOICES, MALE_VOICES, QwenConfig
 
-# kind: preset — 9 встроенных голосов, instructions = манера; clone — голос по образцу (wav + текст);
-# design — голос по описанию (instructions = описание голоса), поле voice не нужно
+# kind: preset - 9 built-in voices, instructions = manner; clone - a voice from a sample (wav + text);
+# design - a voice from a description (instructions = voice description), the voice field is not needed
 MODELS = {
     "cv06": {"backend": "qwen3-tts-customvoice", "kind": "preset", "title": "0.6B CustomVoice — 9 голосов (как в программе)"},
     "cv17": {"backend": "qwen3-tts-1.7b-customvoice", "kind": "preset", "title": "1.7B CustomVoice — 9 голосов, крупнее"},
@@ -30,16 +30,16 @@ PRESET_VOICES = [*MALE_VOICES, *FEMALE_VOICES]
 
 @dataclass
 class ServerOptions:
-    """Настройки, которые требуют перезапуска сервера."""
+    """Settings that require a server restart."""
 
     model: str = "cv06"
-    greedy: bool = False            # CRISPASR_QWEN3_TTS_GREEDY=1 — температура 0 (зацикливается, см. plan)
-    # QWEN3_TTS_MAX_FRAMES — предел длины фразы в кадрах (12,5 в с), чтобы зацикливание не грузило
-    # видеокарту минутами; 0 — свой у сервера (без предела)
+    greedy: bool = False            # CRISPASR_QWEN3_TTS_GREEDY=1 - temperature 0 (it loops, see plan)
+    # QWEN3_TTS_MAX_FRAMES - limit of phrase length in frames (12.5 per s), so that looping does not load
+    # the GPU for minutes; 0 - the server's own limit (no limit)
     max_frames: int = 250
-    codec_cpu: bool = False         # QWEN3_TTS_CODEC_CPU=1 — декодер звука на процессоре (меньше VRAM)
-    no_spoken_disclaimer: bool = False  # для клонов: без голосового «это ИИ» в начале (решает пользователь)
-    extra_args: str = ""            # любые аргументы crispasr сверх этих
+    codec_cpu: bool = False         # QWEN3_TTS_CODEC_CPU=1 - audio decoder on the CPU (less VRAM)
+    no_spoken_disclaimer: bool = False  # for clones: without the spoken "this is AI" at the start (the user's decision)
+    extra_args: str = ""            # any crispasr arguments beyond these
 
     @classmethod
     def from_dict(cls, d: dict) -> "ServerOptions":
@@ -80,13 +80,13 @@ class CrispServer:
     options: ServerOptions = field(default_factory=ServerOptions)
     state: str = "stopped"          # stopped | loading | ready | error
     error: str = ""
-    start_timeout_sec: float = 1800.0  # сколько ждать готовности (с докачкой модели)
+    start_timeout_sec: float = 1800.0  # how long to wait for readiness (including model download)
 
     def __post_init__(self):
         self._proc: subprocess.Popen | None = None
         self._lock = threading.Lock()
         self._tail: deque[str] = deque(maxlen=40)
-        self._gen = 0  # номер запуска: поток старого запуска не трогает состояние нового
+        self._gen = 0  # run number: a thread of an old run does not touch the state of the new one
 
     @property
     def url(self) -> str:
@@ -104,7 +104,7 @@ class CrispServer:
                 "model": MODELS[self.options.model], "log": list(self._tail)[-12:]}
 
     def start(self, options: ServerOptions) -> None:
-        """Остановить свой сервер (если был) и поднять с новыми настройками; ждёт в фоне."""
+        """Stop its own server (if any) and start it with new settings; waits in the background."""
         with self._lock:
             self._stop_locked()
             if self.alive():
@@ -136,7 +136,7 @@ class CrispServer:
         if p is not None and p.poll() is None:
             p.kill()
             p.wait(10)
-            t0 = time.monotonic()  # порт освобождается не сразу
+            t0 = time.monotonic()  # the port is not released immediately
             while self.alive() and time.monotonic() - t0 < 10:
                 time.sleep(0.2)
         self.state, self.error = "stopped", ""

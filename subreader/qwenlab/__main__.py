@@ -1,9 +1,9 @@
-"""Песочница Qwen3-TTS: все настройки голоса, клонирование, выбор голосов в voice_picks.yaml.
+"""Qwen3-TTS sandbox: all voice settings, cloning, voice picks into voice_picks.yaml.
 
     python -m subreader.qwenlab [--config config.yaml] [--port N] [--server-port N] [--no-browser]
 
-Свой сервер CrispASR на --server-port (сервер программы на 8091 не трогает). Дубли хранятся
-в %LOCALAPPDATA%/sub-reader/qwenlab/takes, образцы для клонирования — в .../qwenlab/voices.
+Its own CrispASR server on --server-port (the program's server on 8091 is left alone). Takes are stored
+in %LOCALAPPDATA%/sub-reader/qwenlab/takes, cloning samples in .../qwenlab/voices.
 """
 
 import argparse
@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 
 
 def stop_port_owner(port: int) -> str:
-    """Закрыть процесс, который слушает порт (сервер программы на 8091 занимает видеопамять)."""
+    """Close the process that listens on the port (the program's server on 8091 occupies video memory)."""
     out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, **_no_window()).stdout.decode(
         "cp866", "replace")
     pids = {m.group(1) for m in re.finditer(rf"127\.0\.0\.1:{port}\s+\S+\s+LISTENING\s+(\d+)", out)}
@@ -55,11 +55,11 @@ def make_handler(lab: Lab):
         def _guard(self, fn):
             try:
                 fn()
-            except Exception as e:  # noqa: BLE001 — показать ошибку на странице
+            except Exception as e:  # noqa: BLE001 — show the error on the page
                 self._json({"error": f"{type(e).__name__}: {e}"}, 500)
 
         def _refuse(self, post: bool) -> bool:
-            """403 на запросы не со своей страницы (CSRF, DNS rebinding); True — запрос отклонён."""
+            """403 for requests not from our own page (CSRF, DNS rebinding); True - the request was rejected."""
             why = check_request(self.headers, self.server.server_address[1], post)
             if why:
                 self._send(403, why.encode("utf-8"), "text/plain; charset=utf-8")
@@ -124,7 +124,7 @@ def main():
     a.port = a.port or cfg.port
     a.server_port = a.server_port or cfg.server_port
     url = f"http://127.0.0.1:{a.port}"
-    ThreadingHTTPServer.allow_reuse_address = False  # см. voicelab: второй экземпляр на том же порту
+    ThreadingHTTPServer.allow_reuse_address = False  # see voicelab: a second instance on the same port
     try:
         httpd = ThreadingHTTPServer(("127.0.0.1", a.port), None)
     except OSError:
@@ -137,7 +137,7 @@ def main():
     atexit.register(lab.server.stop)
     try:
         lab.restart({"model": "cv06"})
-    except Exception as e:  # noqa: BLE001 — запустить можно со страницы
+    except Exception as e:  # noqa: BLE001 — can be started from the page
         print(f"Сервер не запущен: {e}", flush=True)
     print(f"Песочница Qwen: {url}  (Ctrl+C — выход, сервер песочницы закроется). "
           f"Выбранное: {lab.picks_file}", flush=True)

@@ -1,10 +1,10 @@
 from subreader.text.cleanup import Deduplicator, clean
 
 
-# --- похожие латинские буквы и цифры внутри русских слов ---
+# --- similar Latin letters and digits inside Russian words ---
 
 def test_latin_lookalikes_in_russian_word_become_cyrillic():
-    # «Сто» с латинскими C и o — типичная ошибка OCR
+    # "Сто" with Latin C and o - a typical OCR error
     assert clean("Cтoй!") == "Стой!"
 
 
@@ -33,7 +33,7 @@ def test_empty_lines_removed():
     assert clean("Привет\n\n \nпока") == "Привет\nпока"
 
 
-# --- повторы ---
+# --- repeats ---
 
 class Clock:
     def __init__(self):
@@ -66,7 +66,7 @@ def test_different_subtitle_is_new():
 
 
 def test_same_subtitle_after_window_is_new():
-    # «Да.» может честно прозвучать дважды с разницей в минуту
+    # "Да." can legitimately sound twice a minute apart
     clock = Clock()
     d = Deduplicator(window_sec=5.0, clock=clock)
     d.is_new("Да.")
@@ -75,7 +75,7 @@ def test_same_subtitle_after_window_is_new():
 
 
 def test_flicker_back_to_older_subtitle_is_not_new():
-    # A -> B -> снова A (OCR на переходе кадров) — A не повторяем
+    # A -> B -> A again (OCR at a frame transition) - do not repeat A
     d = Deduplicator(clock=Clock())
     d.is_new("Первая реплика здесь")
     d.is_new("Вторая реплика тут")
@@ -83,8 +83,8 @@ def test_flicker_back_to_older_subtitle_is_not_new():
 
 
 def test_one_line_of_recent_two_line_subtitle_is_not_new():
-    # живой тест 17.12.2026: на одном кадре OCR прочитал только первую строку субтитра,
-    # который уже озвучен целиком, — Люсия начала реплику заново
+    # live test 17.12.2026: on one frame OCR read only the first line of a subtitle
+    # that had already been spoken whole - Люсия started the utterance again
     d = Deduplicator(clock=Clock())
     d.is_new("Если хочешь разориться на черную икру и прочую херню с золотой посыпкой, то пожалуйста.")
     assert not d.is_new("Если хочешь разориться на черную икру и прочую")
@@ -92,7 +92,7 @@ def test_one_line_of_recent_two_line_subtitle_is_not_new():
 
 
 def test_short_reply_inside_recent_subtitle_is_new():
-    # короткая реплика может честно повторить слово из предыдущей
+    # a short utterance can legitimately repeat a word from the previous one
     d = Deduplicator(clock=Clock())
     d.is_new("Да, я знаю, я просто ушла.")
     assert d.is_new("Да.")
@@ -102,7 +102,7 @@ def test_empty_text_is_not_new():
     assert not Deduplicator(clock=Clock()).is_new("  ")
 
 
-# --- пометки в квадратных скобках ---
+# --- notes in square brackets ---
 
 def test_bracket_annotation_removed():
     assert clean("Работники: [По-испански] Эй, отвечай!") == "Работники: Эй, отвечай!"

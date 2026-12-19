@@ -1,8 +1,8 @@
-"""Воспроизведение из очереди через постоянно открытый аудиопоток.
+"""Playback from the queue through a permanently open audio stream.
 
-Синтез кладёт куски через push() и не ждёт воспроизведения: звук забирается
-в callback звуковой карты (fill). Если писать в поток из потока синтеза
-блокирующим write(), звук идёт рывками (проверено в PoC с XTTS).
+Synthesis puts chunks via push() and does not wait for playback: the audio is taken
+in the sound card callback (fill). If the synthesis thread wrote to the stream with a
+blocking write(), the sound would come in jerks (verified in the PoC with XTTS).
 """
 
 import threading
@@ -21,7 +21,7 @@ class _Piece:
         self.pos = 0
         self.on_start = on_start
         self.on_end = on_end
-        self.start_at = start_at  # perf_counter: раньше не начинать (запас звука перед стартом фразы)
+        self.start_at = start_at  # perf_counter: do not start earlier (audio headroom before a phrase starts)
 
 
 class AudioPlayer:
@@ -30,32 +30,32 @@ class AudioPlayer:
         self.sample_rate = sample_rate
         self.device = device
         self.clock = clock
-        # неслышимый шум в паузах (дБ от полной шкалы): иначе встроенные колонки
-        # и Bluetooth засыпают от цифровых нулей, и первая фраза запаздывает на 1–2 с
+        # inaudible noise in the pauses (dB from full scale): otherwise built-in speakers
+        # and Bluetooth fall asleep from digital zeros, and the first phrase is 1-2 s late
         self._keepalive = None if keepalive_db is None else float(10 ** (keepalive_db / 20))
         self._rng = np.random.default_rng()
         self._pieces: deque[_Piece] = deque()
         self._lock = threading.Lock()
         self._stream = None
-        # недобор посреди реплики: звук кончился, а конца реплики (кусок с on_end) ещё не было
-        self._open = False          # реплика звучит, её конец ещё не пришёл
+        # underrun in the middle of an utterance: the sound ran out, but the end of the utterance (the chunk with on_end) has not come yet
+        self._open = False          # the utterance is sounding, its end has not arrived yet
         self._in_gap = False
         self._gaps, self._gap_sec = 0, 0.0
-        self.last_gaps: tuple[int, float] = (0, 0.0)  # у последней доигравшей реплики: (разрывов, секунд)
+        self.last_gaps: tuple[int, float] = (0, 0.0)  # for the last utterance to finish playing: (gaps, seconds)
 
     def push(self, audio: np.ndarray, on_start: Callable[[], None] | None = None,
              on_end: Callable[[], None] | None = None, start_at: float | None = None) -> _Piece:
-        """Поставить кусок в очередь. Колбэки вызываются из аудиопотока — они должны быть быстрыми.
+        """Put a chunk in the queue. Callbacks are called from the audio thread - they must be fast.
 
-        start_at (время clock()) — кусок не начнёт звучать раньше: плеер копит запас звука, пока
-        синтез идёт медленнее речи. Ждёт, только когда дошла очередь; release() — начать сразу."""
+        start_at (clock() time) - the chunk will not start sounding earlier: the player builds up audio headroom while
+        synthesis is slower than speech. It waits only when its turn comes; release() - start at once."""
         piece = _Piece(np.asarray(audio, dtype=np.float32).reshape(-1), on_start, on_end, start_at)
         with self._lock:
             self._pieces.append(piece)
         return piece
 
     def release(self, piece: _Piece) -> None:
-        """Снять ожидание с куска (синтез фразы закончился — копить больше нечего)."""
+        """Remove the wait from a chunk (phrase synthesis finished - nothing more to accumulate)."""
         with self._lock:
             piece.start_at = None
 
@@ -70,7 +70,7 @@ class AudioPlayer:
         return samples / self.sample_rate
 
     def fill(self, outdata: np.ndarray) -> None:
-        """Заполнить буфер звуковой карты (frames x 1); недостающее — тишина."""
+        """Fill the sound card buffer (frames x 1); the missing part is silence."""
         frames = len(outdata)
         written = 0
         callbacks = []
@@ -79,7 +79,7 @@ class AudioPlayer:
                 p = self._pieces[0]
                 if p.pos == 0 and p.start_at is not None:
                     if self.clock() < p.start_at:
-                        break  # копим запас: тишина, не разрыв (реплика ещё не началась)
+                        break  # building up headroom: silence, not a gap (the utterance has not started yet)
                     p.start_at = None
                 if p.pos == 0 and p.on_start:
                     callbacks.append(p.on_start)

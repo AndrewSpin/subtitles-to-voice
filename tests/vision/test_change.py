@@ -31,7 +31,7 @@ def test_real_change_then_stable_gives_one_settled():
     a = sig(text_mask(1))
     out = feed(det, [None, a, a, a, a, a, a, a])
     assert out.count("settled") == 1
-    assert out.index("settled") == 4  # смена на кадре 1, затем 3 стабильных
+    assert out.index("settled") == 4  # a change on frame 1, then 3 stable ones
     assert "cleared" not in out
 
 
@@ -45,7 +45,7 @@ def test_small_noise_does_not_trigger():
         flip = rng.random(m.shape) < 0.01
         frames.append(sig(m ^ flip, ((0.3 + rng.normal(0, 0.001), 0.7, 0.7, 0.8),)))
     out = feed(det, frames)
-    assert out.count("settled") == 1  # только первое появление
+    assert out.count("settled") == 1  # only the first appearance
 
 
 def test_text_change_triggers_second_settled():

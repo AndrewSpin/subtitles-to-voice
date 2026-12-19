@@ -1,4 +1,4 @@
-"""Чтение секции config.yaml в dataclass-настройки (для секций app, voicelab, qwenlab)."""
+"""Reading a config.yaml section into dataclass settings (for the app, voicelab, qwenlab sections)."""
 
 import os
 from dataclasses import fields
@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 def load_section(path: str | Path, name: str) -> dict:
-    """Секция name из yaml-файла; нет файла или секции — пустой словарь."""
+    """Section name of a yaml file; no file or section - an empty dict."""
     p = Path(path)
     if not p.is_file():
         return {}
@@ -17,8 +17,8 @@ def load_section(path: str | Path, name: str) -> dict:
 
 
 def fill(obj, d: dict | None, paths: tuple[str, ...] = ()):
-    """Записать в поля dataclass значения из d (только известные ключи); поля из paths —
-    пути с %ПЕРЕМЕННЫМИ% окружения, раскрываются."""
+    """Write values from d into the dataclass fields (known keys only); fields from paths are
+    paths with %VARIABLES% of the environment, they are expanded."""
     for f in fields(obj):
         if d and f.name in d:
             v = d[f.name]

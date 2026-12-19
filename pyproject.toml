@@ -4,7 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
     "numpy",
-    "torch",          # CPU-сборка: pip install torch --index-url https://download.pytorch.org/whl/cpu
+    "torch",          # CPU build: pip install torch --index-url https://download.pytorch.org/whl/cpu
     "sounddevice",
     "pyyaml",
     "num2words",
@@ -14,7 +14,7 @@ dependencies = [
     "onnxruntime",
     "opencv-python",
     "av",
-    # встроенный OCR Windows (vision.ocr_engine: windows)
+    # built-in Windows OCR (vision.ocr_engine: windows)
     "winrt-runtime; sys_platform == 'win32'",
     "winrt-Windows.Media.Ocr; sys_platform == 'win32'",
     "winrt-Windows.Globalization; sys_platform == 'win32'",
@@ -32,6 +32,6 @@ testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-p no:cacheprovider"
 filterwarnings = [
-    # предупреждение из кода внутри пакета модели Silero, не наше
+    # a warning from code inside the Silero model package, not ours
     "ignore:invalid escape sequence:DeprecationWarning",
 ]

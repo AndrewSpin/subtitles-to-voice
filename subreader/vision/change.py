@@ -1,4 +1,4 @@
-"""Детектор смены субтитра: устойчив к дрожанию камеры."""
+"""Subtitle change detector: robust to camera shake."""
 
 from typing import NamedTuple
 
@@ -10,26 +10,26 @@ from .config import VisionConfig
 
 
 def text_mask(box_crop: np.ndarray, cfg: VisionConfig | None = None) -> np.ndarray:
-    """Булева маска текста: пиксели заметно ярче фона, любого оттенка
-    (имя говорящего цветное, поэтому по цвету не отбираем)."""
+    """A boolean text mask: pixels noticeably brighter than the background, of any hue
+    (the speaker name is colored, so we do not select by color)."""
     cfg = cfg or VisionConfig()
     v = cv2.cvtColor(box_crop, cv2.COLOR_BGR2HSV)[..., 2]
-    # местный фон: «открытие» стирает тонкие яркие штрихи букв и оставляет фон
-    # с его градиентом и пятнами (сквозь плашку на камере просвечивает сцена)
+    # local background: "opening" erases thin bright letter strokes and leaves the background
+    # with its gradient and spots (the scene shows through the plate on the camera)
     k = cfg.text_bg_kernel
     background = cv2.morphologyEx(v, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (k, k)))
     return (v.astype(np.int16) - background) > cfg.text_over_median
 
 
 class Signature(NamedTuple):
-    geoms: np.ndarray   # (n, 4): x0, y0, x1, y1 плашек в долях размера кадра
-    masks: np.ndarray   # (n, h, w) bool: уменьшенная маска текста каждой плашки
+    geoms: np.ndarray   # (n, 4): x0, y0, x1, y1 of the plates as fractions of the frame size
+    masks: np.ndarray   # (n, h, w) bool: the downscaled text mask of each plate
 
 
 def signature(frame: np.ndarray, boxes: list[Box], cfg: VisionConfig | None = None) -> Signature | None:
-    """Грубый отпечаток кадра: геометрия плашек и маска текста (расширенная и уменьшенная).
+    """A coarse frame fingerprint: the plate geometry and the text mask (dilated and downscaled).
 
-    None — плашек нет."""
+    None - no plates."""
     if not boxes:
         return None
     cfg = cfg or VisionConfig()
@@ -48,8 +48,8 @@ def signature(frame: np.ndarray, boxes: list[Box], cfg: VisionConfig | None = No
 class ChangeDetector:
     """update(signature) -> None | "settled" | "cleared".
 
-    settled — отпечаток сменился и затем stable_frames кадров подряд не менялся;
-    cleared — плашки исчезли. Атрибут `changed` — на последнем кадре замечено изменение."""
+    settled - the fingerprint changed and then did not change for stable_frames frames in a row;
+    cleared - the plates disappeared. The `changed` attribute - a change was noticed on the last frame."""
 
     def __init__(self, cfg: VisionConfig | None = None):
         self.cfg = cfg or VisionConfig()

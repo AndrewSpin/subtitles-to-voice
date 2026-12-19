@@ -35,8 +35,8 @@ def test_draw_overlay_returns_scaled_copy_with_box_drawn():
     frame = np.zeros((1080, 1920, 3), np.uint8)
     out = draw_overlay(frame, [Box(100, 800, 900, 900)], "Лусия: привет", width=960)
     assert out.shape == (540, 960, 3)
-    assert frame.sum() == 0      # исходный кадр не тронут
-    assert out[400, 50:450].any()  # рамка плашки (y 800 -> 400 в половинном масштабе)
+    assert frame.sum() == 0      # the source frame is untouched
+    assert out[400, 50:450].any()  # the plate box (y 800 -> 400 at half scale)
 
 
 class FakeLive:
@@ -69,9 +69,9 @@ def test_reconnecting_restarts_live_source_after_stream_ends():
     got = []
     for frame, _ in reconnecting(make, log=logs.append, delay=0, max_retries=3):
         got.append(frame)
-    assert got == ["f0", "f1", "f2", "f3"]  # первый запуск + 3 переподключения
+    assert got == ["f0", "f1", "f2", "f3"]  # the first start + 3 reconnects
     assert sum("Переподключ" in m for m in logs) == 3
-    assert "Камера: обрыв" in logs  # причина обрыва видна в консоли
+    assert "Камера: обрыв" in logs  # the reason for the drop is visible in the console
 
 
 def test_reconnecting_file_source_runs_once():
@@ -96,7 +96,7 @@ def test_reconnecting_file_source_runs_once():
 def test_roi_from_selection_in_preview_scale():
     from subreader.app.__main__ import roi_from_selection
 
-    # выделение в окне шириной 960 на кадре 1920x1080
+    # a selection in a window of width 960 on a 1920x1080 frame
     assert roi_from_selection((96, 270, 768, 216), scale=0.5, shape=(1080, 1920)) == (0.1, 0.5, 0.9, 0.9)
 
 
@@ -109,8 +109,8 @@ def test_roi_from_empty_selection_is_none():
 def test_draw_overlay_shows_roi():
     frame = np.zeros((1080, 1920, 3), np.uint8)
     out = draw_overlay(frame, [], "", width=960, roi=(0.1, 0.5, 0.9, 0.9))
-    assert out[270, 200].any()      # верхняя граница области (y 0.5 -> 270 в окне 960x540)
-    assert not out[100, 200].any()  # выше области пусто
+    assert out[270, 200].any()      # the top edge of the region (y 0.5 -> 270 in a 960x540 window)
+    assert not out[100, 200].any()  # above the region it is empty
 
 
 def test_parse_args_roi():
@@ -169,7 +169,7 @@ def test_limit_fps_zero_keeps_all_and_closes_source():
 
     assert len(list(limit_fps(src(), 0))) == 100
     g = limit_fps(src(), 15)
-    assert [f for f, _ in (next(g), next(g))] == [0, 4]  # 60 кадр/с -> каждый четвёртый
+    assert [f for f, _ in (next(g), next(g))] == [0, 4]  # 60 fps -> every fourth
     g.close()
     assert closed == [True, True]
 
@@ -220,4 +220,4 @@ def test_make_decoder_only_for_jpeg_sources():
     assert make_decoder("video.mp4", VisionConfig(), show=False) is None
     assert make_decoder("capture", VisionConfig.from_dict({"decode_roi": False}), show=False) is None
     dec = make_decoder("capture", VisionConfig.from_dict({"turbojpeg_dll": "C:/нет/turbojpeg.dll"}), show=False)
-    assert dec is None  # без dll — целиком, как раньше
+    assert dec is None  # without the dll - whole, as before

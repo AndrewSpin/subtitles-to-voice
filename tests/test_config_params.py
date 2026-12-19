@@ -1,4 +1,4 @@
-"""Параметры, вынесенные из кода в config.yaml: читаются из yaml, значения по умолчанию прежние."""
+"""Parameters moved from code into config.yaml: read from yaml, the defaults are the same as before."""
 
 from pathlib import Path
 
@@ -46,7 +46,7 @@ speech: {qwen: {port: 9091}}
     assert v.port == 9092 and v.samples_dir.endswith("/vs")
     q = QwenLabConfig.from_yaml(p)
     assert (q.port, q.server_port, q.request_timeout_sec, q.data_dir) == (9094, 9093, 10, "D:/lab")
-    assert q.app_server_port == 9091  # порт сервера программы берётся из speech.qwen.port
+    assert q.app_server_port == 9091  # the program server's port is taken from speech.qwen.port
 
 
 def test_qwen_camera_capture_ipcam_read_from_yaml():

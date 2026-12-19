@@ -1,10 +1,10 @@
-"""Защита локальных веб-страниц (voicelab, qwenlab) от чужих сайтов в браузере.
+"""Protection of local web pages (voicelab, qwenlab) from foreign sites in the browser.
 
-Серверы слушают только 127.0.0.1, но браузер пользователя может послать на них запрос с любой
-страницы (CSRF) или по чужому имени, указывающему на 127.0.0.1 (DNS rebinding). Поэтому
-запрос принимается, только если Host — наш адрес, Origin (если есть) — тоже наш, а POST
-идёт с Content-Type: application/json (кросс-доменный JSON браузер сначала проверяет
-preflight-запросом, на который серверы не отвечают).
+The servers listen only on 127.0.0.1, but the user's browser can send them a request from any
+page (CSRF) or under a foreign name pointing to 127.0.0.1 (DNS rebinding). So a request is
+accepted only if Host is our address, Origin (if present) is ours too, and POST
+carries Content-Type: application/json (the browser first checks cross-origin JSON with a
+preflight request, which the servers do not answer).
 """
 
 
@@ -13,7 +13,7 @@ def allowed_hosts(port: int) -> set[str]:
 
 
 def check_request(headers, port: int, post: bool) -> str | None:
-    """None — запрос допустим, иначе причина отказа (для ответа 403)."""
+    """None - the request is acceptable, otherwise the reason for refusal (for the 403 response)."""
     hosts = allowed_hosts(port)
     if (headers.get("Host") or "").lower() not in hosts:
         return "чужой Host"

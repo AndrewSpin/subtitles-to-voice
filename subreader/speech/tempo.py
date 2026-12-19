@@ -1,29 +1,29 @@
-"""Потоковая обработка речи Qwen: сокращение пауз, темп без изменения высоты, сдвиг высоты.
+"""Streaming processing of Qwen speech: pause shortening, tempo without changing pitch, pitch shift.
 
-PauseTrimmer — тишина длиннее max_pause урезается (паузы — 20–48 % звука Qwen, замер 14.12.2026).
-TempoStream — фильтры ffmpeg через PyAV: asetrate (высота) -> atempo (WSOLA — тот же, на котором
-слушали образцы ×1,15) -> aresample -> float32.
-На вход — куски int16 по мере синтеза, на выход — float32 с частотой плеера.
-Первый звук на выходе появляется после ~50–70 мс входа (окно atempo).
+PauseTrimmer - silence longer than max_pause is trimmed (pauses are 20-48 % of Qwen audio, measured 14.12.2026).
+TempoStream - ffmpeg filters via PyAV: asetrate (pitch) -> atempo (WSOLA - the same one the x1.15
+samples were listened to with) -> aresample -> float32.
+Input - int16 chunks as synthesis proceeds, output - float32 at the player's rate.
+The first sound at the output appears after ~50-70 ms of input (the atempo window).
 """
 
 import numpy as np
 
 
 class PauseTrimmer:
-    """Потоково урезает тишину: внутри фразы оставляет не больше max_pause, в начале — lead."""
+    """Trims silence in a stream: inside a phrase keeps no more than max_pause, at the start - lead."""
 
     def __init__(self, rate: int, max_pause: float = 0.15, lead: float = 0.03, threshold: float = 300.0):
-        self.frame = max(1, rate // 100)          # 10 мс
+        self.frame = max(1, rate // 100)          # 10 ms
         self.max_keep = int(max_pause * rate)
         self.lead_keep = int(lead * rate)
-        self.threshold = threshold                # RMS int16 (~−40 дБ)
+        self.threshold = threshold                # int16 RMS (~-40 dB)
         self._buf = np.zeros(0, dtype=np.int16)
         self._silent = 0
         self._started = False
 
     def feed(self, pcm16: np.ndarray, trim: bool = True) -> np.ndarray:
-        """trim=False — паузы внутри фразы не трогать (мало звука в запасе: пауза лучше обрыва слова)."""
+        """trim=False - leave pauses inside the phrase alone (little audio in reserve: a pause is better than a cut-off word)."""
         buf = np.concatenate([self._buf, np.asarray(pcm16, dtype=np.int16).reshape(-1)])
         n = len(buf) // self.frame * self.frame
         self._buf = buf[n:]
@@ -50,19 +50,19 @@ class PauseTrimmer:
 
 
 class LeadTrimmer:
-    """Потоково срезает тишину только в начале фразы; паузы внутри не трогает.
+    """Trims silence in a stream only at the start of a phrase; leaves pauses inside alone.
 
-    У клонов Qwen 1.7B Base фраза начинается с ~0,48 с тишины (дубли песочницы, 15.12.2026) —
-    плеер честно её играл, и слово звучало на 0,4 с позже. Поиск начала речи — один проход numpy
-    по 10-мс кусочкам (~0,03 мс на первый кусок сервера), после первой речи звук идёт без проверки.
+    In Qwen 1.7B Base clones a phrase starts with ~0.48 s of silence (sandbox takes, 15.12.2026) -
+    the player played it faithfully, and the word sounded 0.4 s later. The speech start search is one numpy pass
+    over 10 ms pieces (~0.03 ms per first server chunk); after the first speech the sound goes through unchecked.
     """
 
     def __init__(self, rate: int, keep: float = 0.03, max_cut: float = 0.6, threshold: float = 300.0):
         self.rate = rate
-        self.frame = max(1, rate // 100)          # 10 мс
-        self.keep = int(keep * rate)              # тишины оставить перед словом
-        self.max_cut = int(max_cut * rate)        # больше не срезать (тихое начало слова не потерять)
-        self.threshold = threshold                # RMS int16 (~−40 дБ), как у PauseTrimmer
+        self.frame = max(1, rate // 100)          # 10 ms
+        self.keep = int(keep * rate)              # how much silence to leave before the word
+        self.max_cut = int(max_cut * rate)        # do not cut more (so as not to lose a quiet word start)
+        self.threshold = threshold                # int16 RMS (~-40 dB), as in PauseTrimmer
         self._buf = np.zeros(0, dtype=np.int16)
         self._cut = 0
         self.done = False
@@ -86,18 +86,18 @@ class LeadTrimmer:
             self.done = True
             self._buf = np.zeros(0, dtype=np.int16)
             return buf[drop:]
-        self._buf = buf[drop:]  # оставленная тишина и неразобранный хвост — до следующего куска
+        self._buf = buf[drop:]  # the left-over silence and the unparsed tail - until the next chunk
         return np.zeros(0, dtype=np.int16)
 
     def flush(self) -> np.ndarray:
-        """Конец фразы: если речь так и не началась — вся фраза тишина, отдавать нечего."""
+        """End of the phrase: if speech never started, the whole phrase is silence, nothing to return."""
         rest, self._buf = self._buf, np.zeros(0, dtype=np.int16)
         return rest if self.done else np.zeros(0, dtype=np.int16)
 
 
 class TempoStream:
     def __init__(self, in_rate: int, out_rate: int, tempo: float = 1.0, pitch: float = 0.0):
-        """tempo — множитель скорости; pitch — сдвиг высоты в полутонах (тембр сдвигается вместе с ней)."""
+        """tempo - speed multiplier; pitch - pitch shift in semitones (the timbre shifts along with it)."""
         import av.filter
 
         if not 0.5 <= tempo <= 2.0:
@@ -111,7 +111,7 @@ class TempoStream:
         nodes = [g.add_abuffer(format="s16", sample_rate=in_rate, layout="mono", time_base=f"1/{in_rate}")]
         k = 2 ** (pitch / 12)
         if abs(k - 1.0) > 1e-3:
-            # asetrate ускоряет и повышает в k раз; atempo возвращает скорость, высота остаётся
+            # asetrate speeds up and raises by a factor of k; atempo restores the speed, the pitch stays
             nodes.append(g.add("asetrate", str(round(in_rate * k))))
             tempo /= k
         if abs(tempo - 1.0) > 1e-3:
@@ -126,15 +126,15 @@ class TempoStream:
         self._graph = g
 
     def feed(self, pcm16: np.ndarray) -> np.ndarray:
-        """Добавить кусок int16; вернуть то, что уже готово (может быть пусто)."""
+        """Add an int16 chunk; return what is already ready (may be empty)."""
         import av
 
         pcm16 = np.ascontiguousarray(pcm16, dtype=np.int16).reshape(1, -1)
         if pcm16.shape[1] == 0:
             return np.zeros(0, dtype=np.float32)
         out = []
-        # граф отдаёт звук с опозданием на один поданный кадр: большой кусок (у сервера ~0,1–0,2 с)
-        # ждал бы следующего целиком, поэтому подаём по 20 мс
+        # the graph returns audio one fed frame late: a large chunk (~0.1-0.2 s from the server)
+        # would wait for the next one whole, so we feed 20 ms at a time
         for i in range(0, pcm16.shape[1], self._slice):
             part = np.ascontiguousarray(pcm16[:, i:i + self._slice])
             frame = av.AudioFrame.from_ndarray(part, format="s16", layout="mono")
@@ -146,7 +146,7 @@ class TempoStream:
         return np.concatenate(out)
 
     def flush(self) -> np.ndarray:
-        """Конец фразы: отдать остаток."""
+        """End of the phrase: return the remainder."""
         self._graph.push(None)
         return self._pull()
 

@@ -13,7 +13,7 @@ SR = 48000
 
 
 class FakeTts:
-    """Возвращает 0.1 с звука на каждый вызов и запоминает вызовы."""
+    """Returns 0.1 s of audio per call and remembers the calls."""
 
     sample_rate = SR
 
@@ -29,7 +29,7 @@ class FakeTts:
 
 
 class FakePlayer:
-    """Плеер без звука: сразу «проигрывает» кусок и вызывает колбэки."""
+    """A player without sound: it "plays" a chunk at once and calls the callbacks."""
 
     def __init__(self):
         self.pieces: list[np.ndarray] = []
@@ -67,7 +67,7 @@ def test_utterance_is_normalized_voiced_and_played(setup):
     engine.say(Utterance(seq=1, text="У меня 5 рублей.", speaker="Иван"))
     engine.run_once()
     assert tts.calls == [("У меня пять рублей.", "aidar", "medium")]
-    assert len([p for p in player.pieces if len(p)]) == 1  # плюс пустой кусок-маркер конца реплики
+    assert len([p for p in player.pieces if len(p)]) == 1  # plus an empty marker chunk of the utterance end
     assert kinds(events) == ["queued", "synth_start", "synth_done", "audio_start", "audio_end"]
 
 
@@ -91,7 +91,7 @@ def test_long_text_is_split_into_sentences(setup):
     engine.say(Utterance(seq=1, text="Стой. Кто идёт? Отвечай!"))
     engine.run_once()
     assert [c[0] for c in tts.calls] == ["Стой.", "Кто идёт?", "Отвечай!"]
-    # начало и конец реплики — по одному событию
+    # the start and end of an utterance - one event each
     assert kinds(events).count("audio_start") == 1
     assert kinds(events).count("audio_end") == 1
 
@@ -107,7 +107,7 @@ def test_rate_depends_on_backlog(setup, remaining, rate):
 
 def test_queued_utterances_count_into_backlog(setup):
     engine, tts, *_ = setup
-    # три длинные реплики в очереди: пока синтезируется первая, впереди ещё две
+    # three long utterances in the queue: while the first is synthesized, two more are ahead
     long_text = "Это довольно длинная реплика, которую нужно озвучить целиком."
     for i in range(3):
         engine.say(Utterance(seq=i, text=long_text))
@@ -119,7 +119,7 @@ def test_stale_utterance_is_dropped_when_newer_waits(setup):
     engine, tts, player, events, clock = setup
     engine.say(Utterance(seq=1, text="Старая.", t_detected=100.0))
     engine.say(Utterance(seq=2, text="Новая.", t_detected=104.5))
-    clock["now"] = 105.0  # первая ждёт 5 с > max_wait_sec (4 с)
+    clock["now"] = 105.0  # the first waits 5 s > max_wait_sec (4 s)
     engine.run_once()
     assert [c[0] for c in tts.calls] == ["Новая."]
     assert "dropped" in kinds(events, seq=1)
@@ -189,7 +189,7 @@ def test_rates_are_configurable(remaining, rate):
 
 
 class _HoldPlayer(FakePlayer):
-    """Запоминает start_at и release, как настоящий плеер."""
+    """Remembers start_at and release, like a real player."""
 
     def __init__(self):
         super().__init__()
@@ -219,6 +219,6 @@ def test_head_start_holds_first_chunk_then_releases():
                           policy=QueuePolicy(), on_event=events.append)
     engine.say(Utterance(seq=1, text="Раз. Два. Три."))
     engine.run_once()
-    assert player.holds[0] == pytest.approx(50.3)          # первый кусок ждёт запас
-    assert all(h is None for h in player.holds[1:])         # остальные — сразу за ним
-    assert player.released == [0]                           # синтез кончился — ждать нечего
+    assert player.holds[0] == pytest.approx(50.3)          # the first chunk waits for the headroom
+    assert all(h is None for h in player.holds[1:])         # the rest - right behind it
+    assert player.released == [0]                           # synthesis finished - nothing to wait for

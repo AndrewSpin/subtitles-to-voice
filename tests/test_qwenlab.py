@@ -98,10 +98,10 @@ def test_pick_writes_yaml(lab):
     p = data[0]
     assert p["name"] == "Джейсон" and p["backend"] == "qwen3-tts" and p["pitch"] == -2.0
     assert p["clone_text"] == "Текст образца." and "temperature" not in p and p["server"] == {}
-    lab.pick(tid, "Джейсон 2")  # повторно — замена, не дубль
+    lab.pick(tid, "Джейсон 2")  # again - a replacement, not a duplicate
     assert [x["name"] for x in lab.picks()] == ["Джейсон 2"]
     lab.clear_history()
-    assert lab._take_file(tid, "json").exists()  # выбранное не удаляется
+    assert lab._take_file(tid, "json").exists()  # the picked one is not deleted
     lab.unpick(tid)
     assert lab.picks() == []
 
@@ -116,9 +116,9 @@ def test_wav_bytes_roundtrip(tmp_path):
 def test_silence_watch_cuts_after_speech_then_silence():
     from subreader.qwenlab.lab import SilenceWatch, SILENCE_CUT_SEC
     rate = 24000
-    lead = np.zeros(rate, dtype="<i2")                       # тишина до речи не считается
+    lead = np.zeros(rate, dtype="<i2")                       # silence before speech does not count
     speech = (np.sin(np.arange(rate * 2) / 5) * 3000).astype("<i2")
-    pause = np.zeros(int(rate * 1.5), dtype="<i2")           # обычная пауза между фразами
+    pause = np.zeros(int(rate * 1.5), dtype="<i2")           # an ordinary pause between phrases
     w = SilenceWatch(rate)
     assert not w.feed(lead.tobytes() + speech.tobytes() + pause.tobytes() + speech.tobytes())
     tail = np.zeros(int(rate * (SILENCE_CUT_SEC + 0.2)), dtype="<i2").tobytes()

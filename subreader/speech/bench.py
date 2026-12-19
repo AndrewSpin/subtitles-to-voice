@@ -1,12 +1,12 @@
-"""Замер задержки озвучки без видео и OCR: диалог подаётся прямо в модуль озвучки.
+"""Speech latency measurement without video and OCR: the dialog is fed straight into the speech module.
 
     python -m subreader.speech.bench [--config config.yaml] [--port 8091] [--no-audio-wait]
                                      [--file dialog.txt] [--repeat N]
 
-Реплика подаётся, когда предыдущая доиграла (+ пауза --gap), — очереди нет, видна только
-задержка синтеза. По каждой реплике: голос, задержка до звука и этапы (до запроса, сервер до
-первого байта, обработка темпа, плеер). В конце — сводка по голосам и по смене голоса.
-Диалог по умолчанию — реплики из тестового видео (Джейсон, Лусия, Работники).
+An utterance is fed when the previous one has finished playing (+ the --gap pause) - there is no queue, only the
+synthesis latency is visible. For each utterance: the voice, latency to sound and the stages (before the request,
+server to first byte, tempo processing, player). At the end - a summary by voice and by voice change.
+The default dialog is the utterances from the test video (Jason, Lucia, Workers).
 """
 
 import argparse
@@ -65,7 +65,7 @@ def main(argv: list[str] | None = None) -> None:
 
     ev = defaultdict(dict)        # seq -> {kind: t}
     info: dict[int, tuple] = {}   # seq -> (engine, voice)
-    timing: dict[int, dict] = {}  # seq -> замер Qwen
+    timing: dict[int, dict] = {}  # seq -> Qwen measurement
     done = threading.Event()
     engine = None
 

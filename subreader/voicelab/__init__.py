@@ -1,1 +1,1 @@
-"""Страница голосов и персонажей (python -m subreader.voicelab)."""
+"""Voices and characters page (python -m subreader.voicelab)."""

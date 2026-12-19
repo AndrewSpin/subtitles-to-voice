@@ -1,7 +1,7 @@
-"""Не давать Windows уходить в сон и гасить экран, пока программа работает.
+"""Keep Windows from going to sleep or turning off the screen while the program is running.
 
-SetThreadExecutionState с ES_CONTINUOUS действует, пока поток не снимет флаги или не завершится
-(вместе с процессом), поэтому вызывать из главного потока. Закрытие крышки ноутбука это не отменяет.
+SetThreadExecutionState with ES_CONTINUOUS stays in effect until the thread clears the flags or ends
+(together with the process), so call it from the main thread. Closing the laptop lid does not cancel this.
 """
 
 import ctypes
@@ -19,10 +19,10 @@ def _set(flags: int) -> bool:
 
 
 def keep_awake() -> bool:
-    """Запретить сон и отключение экрана. True — Windows приняла запрос."""
+    """Prevent sleep and screen turn-off. True - Windows accepted the request."""
     return _set(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED)
 
 
 def allow_sleep() -> None:
-    """Вернуть обычные настройки питания."""
+    """Restore the normal power settings."""
     _set(ES_CONTINUOUS)

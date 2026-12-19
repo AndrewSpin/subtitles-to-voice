@@ -1,7 +1,7 @@
-"""Подготовка текста реплики к синтезу Silero.
+"""Preparing utterance text for Silero synthesis.
 
-Silero (v5_6_ru) молча пропускает цифры и латиницу, а на строке без букв падает,
-поэтому числа переводятся в слова, латиница и служебные символы убираются.
+Silero (v5_6_ru) silently skips digits and Latin letters, and fails on a string without letters,
+so numbers are converted to words, and Latin letters and service symbols are removed.
 """
 
 import re
@@ -25,7 +25,7 @@ def _number_to_words(m: re.Match) -> str:
 
 
 def normalize(text: str) -> str:
-    """Текст, пригодный для Silero, или пустая строка, если озвучивать нечего."""
+    """Text suitable for Silero, or an empty string if there is nothing to speak."""
     text = _DROP_CHARS.sub("", text)
     text = _LEADING_DASH.sub("", text)
     text = _NUMBER.sub(_number_to_words, text)
@@ -36,5 +36,5 @@ def normalize(text: str) -> str:
 
 
 def split_sentences(text: str) -> list[str]:
-    """Делит текст на предложения, сохраняя знаки конца предложения."""
+    """Splits text into sentences, keeping the sentence-ending marks."""
     return [s.strip() for s in _SENTENCE.findall(text) if s.strip()]

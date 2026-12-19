@@ -1,9 +1,9 @@
-"""Камера телефона через приложение IP Webcam: MJPEG по Wi-Fi, с ручными настройками камеры.
+"""Phone camera via the IP Webcam app: MJPEG over Wi-Fi, with manual camera settings.
 
-В отличие от scrcpy, IP Webcam позволяет зафиксировать фокус, экспозицию и баланс
-белого (HTTP /settings/<имя>?set=<значение>). Автоэкспозиция затемняла плашку в
-ярких сценах, автофокус гулял — с фиксированными настройками картинка стабильна.
-Список настроек и допустимых значений: <url>/status.json?show_avail=1
+Unlike scrcpy, IP Webcam lets you fix focus, exposure and white
+balance (HTTP /settings/<name>?set=<value>). Auto exposure darkened the plate in
+bright scenes and autofocus hunted - with fixed settings the picture is stable.
+List of settings and allowed values: <url>/status.json?show_avail=1
 """
 
 import threading
@@ -19,10 +19,10 @@ from subreader.vision.latest import LatestJpegSource
 @dataclass
 class IpCamConfig:
     url: str = "http://192.168.0.239:8080"
-    # применяются при каждом подключении, по порядку (manual_sensor — до exposure_ns/iso)
+    # applied on every connection, in order (manual_sensor - before exposure_ns/iso)
     settings: dict = field(default_factory=dict)
     connect_timeout: float = 5.0
-    silence_timeout_sec: float = 5.0   # камера молчит (нет кадров) дольше — обрыв, переподключение
+    silence_timeout_sec: float = 5.0   # the camera is silent (no frames) for longer - a drop, reconnect
 
     @classmethod
     def from_dict(cls, d: dict | None) -> "IpCamConfig":
@@ -50,7 +50,7 @@ class IpCamConfig:
 
 
 class MjpegSplitter:
-    """Поток multipart/x-mixed-replace произвольными кусками -> байты JPEG-кадров."""
+    """A multipart/x-mixed-replace stream in arbitrary chunks -> bytes of JPEG frames."""
 
     def __init__(self):
         self._buf = b""
@@ -61,7 +61,7 @@ class MjpegSplitter:
         while True:
             a = self._buf.find(b"\xff\xd8")
             if a < 0:
-                self._buf = self._buf[-1:]  # хвост может быть началом маркера
+                self._buf = self._buf[-1:]  # the tail may be the start of a marker
                 return out
             b = self._buf.find(b"\xff\xd9", a + 2)
             if b < 0:
@@ -78,8 +78,8 @@ def _fmt(value) -> str:
 
 
 class IpCamSource(LatestJpegSource):
-    """Кадры с IP Webcam: (кадр BGR, время приёма perf_counter). Декодируется только
-    свежий кадр — если обработка не успевает, старые пропускаются, задержка не копится."""
+    """Frames from IP Webcam: (BGR frame, arrival time perf_counter). Only the
+    fresh frame is decoded - if processing cannot keep up, old ones are skipped and latency does not build up."""
 
     name = "IP Webcam"
 

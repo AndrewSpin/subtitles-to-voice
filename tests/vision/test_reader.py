@@ -1,4 +1,4 @@
-"""Тесты читателя субтитров и источника видео на кадрах из tests/fixtures/frames."""
+"""Tests of the subtitle reader and the video source on frames from tests/fixtures/frames."""
 
 from pathlib import Path
 
@@ -33,7 +33,7 @@ def test_reader_settles_once_on_static_frame(rec):
     assert len(got) == 1 and reader.ocr_runs == 1
     assert got[0].text.startswith("Лусия: Я видела") and "\n" in got[0].text
     assert got[0].t_changed == 0 and got[0].t_settled == pytest.approx(3 / 30)
-    # плашка исчезла — новый запуск не нужен; потом снова появилась — снова один раз
+    # the plate disappeared - no new run needed; then it appeared again - once more
     empty = load("t03.45")
     assert reader.process(empty, 1.0) is None
     results = [reader.process(img, 2 + i / 30) for i in range(10)]

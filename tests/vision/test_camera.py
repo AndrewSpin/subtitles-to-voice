@@ -8,10 +8,10 @@ import pytest
 
 from subreader.vision.camera import CameraConfig, FrameReceiver, H264Decoder, server_command
 
-CLIP = Path(__file__).resolve().parent.parent / "fixtures" / "camera" / "clip.h264"  # 30 кадров 960x540
+CLIP = Path(__file__).resolve().parent.parent / "fixtures" / "camera" / "clip.h264"  # 30 frames 960x540
 
 
-# --- настройки и команда сервера scrcpy ---
+# --- scrcpy server settings and command ---
 
 def test_camera_config_defaults():
     c = CameraConfig.from_dict({})
@@ -39,19 +39,19 @@ def test_server_command_raw_camera_stream():
 
 
 def test_server_command_camera_id_replaces_facing():
-    # scrcpy запрещает camera_id вместе с camera_facing
+    # scrcpy forbids camera_id together with camera_facing
     cmd = server_command(CameraConfig(camera_id="0"))
     assert "camera_id=0" in cmd
     assert not any(a.startswith("camera_facing=") for a in cmd)
 
 
-# --- декодер H.264 ---
+# --- H.264 decoder ---
 
 def test_decoder_decodes_annexb_stream_in_chunks():
     data = CLIP.read_bytes()
     dec = H264Decoder()
     frames = []
-    for i in range(0, len(data), 4096):  # из сокета данные приходят произвольными кусками
+    for i in range(0, len(data), 4096):  # data arrives from the socket in arbitrary chunks
         frames += dec.feed(data[i:i + 4096])
     frames += dec.flush()
     assert len(frames) == 30
@@ -59,7 +59,7 @@ def test_decoder_decodes_annexb_stream_in_chunks():
     assert frames[0].dtype == np.uint8
 
 
-# --- приёмник: читает сокет в фоне, отдаёт только свежий кадр ---
+# --- receiver: reads the socket in the background, returns only the fresh frame ---
 
 def _serve(data: bytes, chunk: int = 8192, delay: float = 0.0):
     srv = socket.socket()
@@ -102,10 +102,10 @@ def test_receiver_skips_stale_frames_when_consumer_is_slow():
     rx.start()
     try:
         rx.get(timeout=5)
-        time.sleep(1.0)          # потребитель «тормозит», поток успевает прийти целиком
+        time.sleep(1.0)          # the consumer is "slow", the stream manages to arrive whole
         rx.get(timeout=5)
-        assert rx.decoded >= 25  # декодировано почти всё
-        assert rx.delivered == 2  # но отдано только два, старые кадры пропущены
+        assert rx.decoded >= 25  # almost everything was decoded
+        assert rx.delivered == 2  # but only two were returned, old frames are skipped
     finally:
         rx.stop()
 

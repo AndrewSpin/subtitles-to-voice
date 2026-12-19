@@ -12,7 +12,7 @@ ROI = (0.1, 0.75, 0.9, 0.95)
 
 
 def card_jpeg(seed: int = 0, w: int = 640, h: int = 360) -> bytes:
-    """JPEG как у карты захвата: 4:2:2, метка перезапуска после каждого блока."""
+    """A JPEG like the capture card's: 4:2:2, a restart marker after each block."""
     rng = np.random.default_rng(seed)
     img = cv2.GaussianBlur(rng.integers(0, 256, (h, w, 3), np.uint8), (5, 5), 0)
     cv2.putText(img, f"frame {seed}", (60, int(h * 0.88)), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (255, 255, 255), 3)
@@ -49,15 +49,15 @@ def test_full_decode_matches_opencv():
 @needs_tj
 def test_region_decoded_in_frame_coordinates_rest_kept_from_last_full():
     dec = FrameDecoder(TJ)
-    first = dec(card_jpeg(1)).copy()       # roi не задана — целиком
+    first = dec(card_jpeg(1)).copy()       # roi is not set - whole
     dec.roi = ROI
     buf = card_jpeg(2)
     out = dec(buf)
     assert out.shape == first.shape
     x0, y0, x1, y1 = roi_pixels(out.shape, ROI)
-    # область — свежий кадр, как в целиком распакованном (±2 на краях от сглаживания цвета)
+    # the region is the fresh frame, as in the whole decoded one (+-2 at the edges from color smoothing)
     assert np.abs(out[y0:y1, x0:x1].astype(int) - full(buf)[y0:y1, x0:x1]).max() <= 2
-    # выше области — фон от первого кадра
+    # above the region - the background from the first frame
     assert np.array_equal(out[:y0 - 16], first[:y0 - 16])
 
 
@@ -65,7 +65,7 @@ def test_region_decoded_in_frame_coordinates_rest_kept_from_last_full():
 def test_unaligned_left_edge_still_covers_roi():
     dec = FrameDecoder(TJ)
     dec(card_jpeg(1))
-    dec.roi = (0.123, 0.5, 0.777, 0.9)   # x0 = 78.7 px, не кратно 16
+    dec.roi = (0.123, 0.5, 0.777, 0.9)   # x0 = 78.7 px, not a multiple of 16
     buf = card_jpeg(3)
     out = dec(buf)
     x0, y0, x1, y1 = roi_pixels(out.shape, dec.roi)
@@ -76,11 +76,11 @@ def test_unaligned_left_edge_still_covers_roi():
 def test_full_every_and_request_full():
     dec = FrameDecoder(TJ, full_every=3)
     dec.roi = ROI
-    a = dec(card_jpeg(1))       # первый — целиком (холста ещё нет)
+    a = dec(card_jpeg(1))       # the first - whole (there is no canvas yet)
     b = dec(card_jpeg(2))
     c = dec(card_jpeg(3))
-    assert b is a               # область — в тот же холст
-    d = dec(card_jpeg(4))       # третий после целого — снова целиком, новый холст
+    assert b is a               # the region - into the same canvas
+    d = dec(card_jpeg(4))       # the third after a whole one - whole again, a new canvas
     assert d is not a and c is a
     dec.request_full()
     assert dec(card_jpeg(5)) is not d

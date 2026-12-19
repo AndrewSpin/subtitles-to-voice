@@ -4,9 +4,9 @@
        crispasr.exe --backend qwen3-tts-customvoice -m auto -l ru --speaker-identity synthetic --server --port 8091
    (crispasr лежит в %LOCALAPPDATA%\\sub-reader\\crispasr\\crispasr-windows-x86_64-cuda126\\)
 2. Замер (любой Python 3, только стандартная библиотека):
-       python poc\\crisp_bench.py [--speakers aiden serena] [--port 8091]
+       python tools\\crisp_bench.py [--speakers aiden serena] [--port 8091]
 
-Пишет время синтеза фразы (запрос → весь wav), длину звука, RTF; wav — в poc/out_bench/crisp_<голос>/.
+Пишет время синтеза фразы (запрос → весь wav), длину звука, RTF; wav — в tools/out_bench/crisp_<голос>/.
 """
 
 import argparse
@@ -19,7 +19,7 @@ import wave
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "poc" / "out_bench"
+OUT = ROOT / "tools" / "out_bench"
 
 PHRASES = [
     "Стой! Дальше не ходи.",

@@ -21,16 +21,16 @@ class QwenConfig:
         "--backend", "qwen3-tts-1.7b-base", "-m", "auto", "-l", "ru", "--speaker-identity", "synthetic",
         "--no-spoken-disclaimer", "--accept-marking-responsibility"])
     voice_dir: str | None = VOICE_DIR   # --voice-dir сервера; None — не передавать (встроенные голоса)
-    # голосовой пакет <имя>_p.gguf рядом с образцом (poc/bake_voicepacks.py) — запрашивать его:
+    # голосовой пакет <имя>_p.gguf рядом с образцом (tools/bake_voicepacks.py) — запрашивать его:
     # сервер не кодирует образец при каждой смене голоса (замер: первый байт ~0,55 с против 1,2–1,5 с)
     use_packs: bool = True
-    # какие пакеты искать, по порядку: _x — «только отпечаток голоса» (poc/xvec_packs.py, аналог
+    # какие пакеты искать, по порядку: _x — «только отпечаток голоса» (tools/xvec_packs.py, аналог
     # x_vector_only: первый звук ~0,33 с вместо ~0,51; выбран на слух 17.12.2026), _p — с образцом
     pack_suffixes: list[str] = field(default_factory=lambda: ["_x", "_p"])
     # длинная фраза (от split_min_chars символов) — 2–3 запроса по границам предложений (. ! ? …
     # и следующее с заглавной); по запятым, тире и пробелам не делится. Синтез Qwen замедляется к
     # концу длинной фразы (синтез/звук 0,9 → 1,2–1,6: рывки); половины идут ровно (замер
-    # poc/qwen_split_bench.py, 17.12.2026). 0 — не делить
+    # tools/qwen_split_bench.py, 17.12.2026). 0 — не делить
     split_min_chars: int = 60
     split_max_parts: int = 3
     split_target_chars: int = 45   # третья часть — только если частей по ~этой длине выходит три

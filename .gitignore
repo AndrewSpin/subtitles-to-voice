@@ -1,7 +1,7 @@
 __pycache__/
 *.pyc
 .pytest_cache/
-poc/out_*/
+tools/out_*/
 # образцы голосов (часть — вырезки из игры/чужие записи) в публичный репозиторий не кладём
 data/voices/*.wav
 *.gguf

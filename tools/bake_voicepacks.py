@@ -11,7 +11,7 @@ F32-модели на процессоре; тензоры voicepack.spk.<имя
 voicepack.code.<имя>.codes (I32, N×16).
 
 Запуск — в отдельном окружении (torch 2.6 CPU, qwen-tts 0.1.1, transformers 4.57.3, gguf 0.19):
-    %LOCALAPPDATA%\\sub-reader\\packenv\\Scripts\\python.exe poc\\bake_voicepacks.py [имя ...]
+    %LOCALAPPDATA%\\sub-reader\\packenv\\Scripts\\python.exe tools\\bake_voicepacks.py [имя ...]
 Без имён — все образцы m_* / f_* в папке голосов, у которых пакета ещё нет (--force — заново).
 Модель (~4,5 ГБ) скачивается один раз в %LOCALAPPDATA%\\sub-reader\\packenv\\models.
 """

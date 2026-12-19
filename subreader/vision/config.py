@@ -32,7 +32,7 @@ class VisionConfig:
     ocr_threads: int = 2
     ocr_spinning: bool = False        # True — потоки ждут активно (как у onnxruntime по умолчанию)
     # чем читать найденные строки: "windows" — встроенный OCR Windows (8,5 мс на субтитр против
-    # 66 мс, замер 17.12.2026, poc/winocr_bench.py; уверенности не отдаёт — min_score не действует)
+    # 66 мс, замер 17.12.2026, tools/winocr_bench.py; уверенности не отдаёт — min_score не действует)
     # или "rapid" — RapidOCR PP-OCRv5 eslav. Строки в обоих случаях ищет детектор RapidOCR.
     ocr_engine: str = "windows"
     ocr_lang: str = "ru"              # язык Windows OCR (нужен языковой пакет OCR в Windows)

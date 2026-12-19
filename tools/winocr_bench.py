@@ -10,7 +10,7 @@ RapidOCR против одного вызова Windows OCR.
 работает в нашем процессе). Медиана и p95 по повторам.
 
 Запуск из PowerShell в корне проекта:
-  & "$env:LOCALAPPDATA\\sub-reader\\venv\\Scripts\\python.exe" poc\\winocr_bench.py [папка] [--repeat N]
+  & "$env:LOCALAPPDATA\\sub-reader\\venv\\Scripts\\python.exe" tools\\winocr_bench.py [папка] [--repeat N]
 Нужны пакеты winrt-Windows.Media.Ocr (и соседние winrt-*) и языковой пакет OCR ru в Windows.
 """
 

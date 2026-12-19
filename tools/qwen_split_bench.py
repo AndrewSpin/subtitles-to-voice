@@ -4,7 +4,7 @@
 в первой и второй половине потока и запас звука, с которым плеер должен начать, чтобы не было
 разрывов. Половины запрашиваются по очереди (вторая — когда пришла первая), тишина в начале
 каждой срезается, как в программе. Запуск из PowerShell в корне проекта (сервер поднимется сам):
-    & "$env:LOCALAPPDATA\\sub-reader\\venv\\Scripts\\python.exe" poc\\qwen_split_bench.py [--repeat 2]
+    & "$env:LOCALAPPDATA\\sub-reader\\venv\\Scripts\\python.exe" tools\\qwen_split_bench.py [--repeat 2]
 Записи: %LOCALAPPDATA%\\sub-reader\\ttsalt\\samples\\split\\{whole,split}_<номер>.wav
 """
 import argparse
@@ -96,7 +96,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--repeat", type=int, default=2)
     ap.add_argument("--modes", default="whole,split",
-                    help="через запятую: whole, split, xwhole, xsplit (x — пакет <голос>_x.gguf, poc/xvec_packs.py)")
+                    help="через запятую: whole, split, xwhole, xsplit (x — пакет <голос>_x.gguf, tools/xvec_packs.py)")
     a = ap.parse_args()
     modes = a.modes.split(",")
     cfg = SpeechConfig.from_yaml(Path(__file__).resolve().parents[1] / "config.yaml")

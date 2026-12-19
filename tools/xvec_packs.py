@@ -4,9 +4,9 @@
 (qwen3_tts_set_voice_prompt_xvec_only). Обход: пакет <имя>_x.gguf с тем же эмбеддингом говорящего,
 кодами образца из одного кадра (последний кадр образца) и текстом образца «.» — перед фразой
 модель получает ~2 токена вместо ~70–90 кадров образца и его текста. Модель не нужна.
-Запуск (окружение с gguf): %LOCALAPPDATA%\\sub-reader\\packenv\\Scripts\\python.exe poc\\xvec_packs.py [имя ...]
+Запуск (окружение с gguf): %LOCALAPPDATA%\\sub-reader\\packenv\\Scripts\\python.exe tools\\xvec_packs.py [имя ...]
 Без имён — для всех <имя>_p.gguf. Программа берёт _x раньше _p (speech.qwen.pack_suffixes).
-Новый образец: сначала poc/bake_voicepacks.py (пакет _p), потом этот скрипт.
+Новый образец: сначала tools/bake_voicepacks.py (пакет _p), потом этот скрипт.
 """
 import os
 import sys

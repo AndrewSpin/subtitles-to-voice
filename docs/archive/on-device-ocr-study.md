@@ -1,335 +1,335 @@
-> **Архив:** документ сохранён для истории и не отражает текущее состояние проекта (исследование отклонено: телефон остаётся только камерой).
+> **Archive:** this document is kept for history and does not reflect the current state of the project (the study was rejected: the phone stays only a camera).
 
-# OCR прямо на телефоне: исследование для sub-reader
+# OCR right on the phone: a study for sub-reader
 
-Дата: 13.12.2026. Контекст: [architecture.md](../architecture.md) («концепция 2»: видео с телефона идёт на ПК, OCR делается на ПК) и [tools-catalog.md](tools-catalog.md).
+Date: 13.12.2026. Context: [architecture.md](../architecture.md) ("concept 2": video from the phone goes to the PC, OCR is done on the PC) and [tools-catalog.md](tools-catalog.md).
 
-Обозначения: ✅ — проверено по официальной документации или исходному коду (ссылка рядом); ⚠️ — не проверено или вторичный источник; **(оценка)** — моё число без замера. Бенчмарков для связки «S24 + PP-OCRv5 eslav» я не нашёл, поэтому все цифры скорости для S24 — оценки.
-
----
-
-## Краткий ответ
-
-**Да, русский OCR можно целиком делать на Galaxy S24**, но не через Google ML Kit: в ML Kit Text Recognition v2 русского языка по-прежнему нет. Рабочий путь — та же модель, что и на ПК, **PP-OCRv5 `eslav_mobile_rec`**. Её можно запустить через ONNX Runtime Android (у PaddleOCR есть официальный Android-SDK на ORT) или через ncnn (есть открытый демо-проект с кириллической моделью и живой камерой). Выигрыш по задержке по сравнению с передачей видео на ПК есть, но **умеренный: примерно 30–80 мс (оценка) из общих ~300–400 мс**. Главную часть бюджета по-прежнему занимают TTS и ожидание, пока субтитр устоится. Сильнее выигрываем в стабильности: нет дрожания видео по Wi-Fi, нет артефактов H.264 на буквах, кадр анализируется в полном разрешении. **Рекомендация:** сделать на телефоне Kotlin-приложение на CameraX. Оно вырезает полосу субтитров и определяет смену текста. Первый шаг — гибрид: на ПК уходит маленькая картинка ROI. Второй шаг — OCR на телефоне, на ПК уходит JSON с текстом. Канал: WebSocket через USB (`adb reverse`), запасной вариант — Wi-Fi с `WIFI_MODE_FULL_LOW_LATENCY`.
+Legend: ✅ — checked against official documentation or source code (link nearby); ⚠️ — not checked or a secondary source; **(estimate)** — my number without a measurement. I found no benchmarks for the "S24 + PP-OCRv5 eslav" combination, so all speed figures for the S24 are estimates.
 
 ---
 
-## 0. Какой процессор в S24 и что это значит
+## Short answer
 
-| Модель | SoC | Где продаётся |
+**Yes, Russian OCR can be done entirely on a Galaxy S24**, but not through Google ML Kit: ML Kit Text Recognition v2 still has no Russian. The working path is the same model as on the PC, **PP-OCRv5 `eslav_mobile_rec`**. It can be run through ONNX Runtime Android (PaddleOCR has an official Android SDK on ORT) or through ncnn (there is an open demo project with a Cyrillic model and a live camera). There is a latency gain compared with sending video to the PC, but it is **moderate: about 30–80 ms (estimate) out of the total ~300–400 ms**. The main part of the budget is still taken by TTS and waiting for the subtitle to settle. We gain more in stability: no video jitter over Wi-Fi, no H.264 artifacts on the letters, the frame is analyzed at full resolution. **Recommendation:** build a Kotlin application on CameraX on the phone. It cuts out the subtitle strip and detects a text change. The first step is a hybrid: a small ROI picture goes to the PC. The second step is OCR on the phone, JSON with the text goes to the PC. Channel: WebSocket over USB (`adb reverse`), fallback — Wi-Fi with `WIFI_MODE_FULL_LOW_LATENCY`.
+
+---
+
+## 0. Which processor the S24 has and what it means
+
+| Model | SoC | Where sold |
 |---|---|---|
-| Galaxy S24 / S24+ (SM-S921B, SM-S926B и т.п., индекс **B**) | **Exynos 2400** (CPU 10 ядер, GPU Xclipse 940 на RDNA3, NPU Samsung) | Европа, Великобритания, Индия, ОАЭ и большинство других рынков. В РФ ввозят в основном эти версии ⚠️ |
-| Galaxy S24 / S24+ (индексы U/U1/0/N) | **Snapdragon 8 Gen 3 for Galaxy** (Adreno 750, Hexagon NPU v75) | США, Канада, Китай, Тайвань, Гонконг, Корея |
-| Galaxy S24 Ultra | Snapdragon 8 Gen 3 for Galaxy | везде |
+| Galaxy S24 / S24+ (SM-S921B, SM-S926B etc., index **B**) | **Exynos 2400** (CPU 10 cores, GPU Xclipse 940 on RDNA3, Samsung NPU) | Europe, the UK, India, the UAE and most other markets. In Russia mostly these versions are imported ⚠️ |
+| Galaxy S24 / S24+ (indexes U/U1/0/N) | **Snapdragon 8 Gen 3 for Galaxy** (Adreno 750, Hexagon NPU v75) | USA, Canada, China, Taiwan, Hong Kong, Korea |
+| Galaxy S24 Ultra | Snapdragon 8 Gen 3 for Galaxy | everywhere |
 
-Источники: [Android Authority](https://www.androidauthority.com/samsung-galaxy-s24-snapdragon-vs-exynos-countries-3402659/), [GSMArena](https://www.gsmarena.com/samsung_galaxy_s24_and_s24_exynos_snapdragon_split_confirmed-news-61246.php), [SamMobile](https://sammobile.com/news/galaxy-s24-series-exynos-snapdragon-countries). Свой вариант можно узнать так: `adb shell getprop ro.soc.model` (или `ro.hardware`, `ro.product.model`).
+Sources: [Android Authority](https://www.androidauthority.com/samsung-galaxy-s24-snapdragon-vs-exynos-countries-3402659/), [GSMArena](https://www.gsmarena.com/samsung_galaxy_s24_and_s24_exynos_snapdragon_split_confirmed-news-61246.php), [SamMobile](https://sammobile.com/news/galaxy-s24-series-exynos-snapdragon-countries). You can find out your variant like this: `adb shell getprop ro.soc.model` (or `ro.hardware`, `ro.product.model`).
 
-**Что это значит для ускорения:**
+**What this means for acceleration:**
 
-- **CPU (ARM64, NEON/XNNPACK)** одинаково доступен на обоих вариантах. Для крошечной rec-модели (~2M параметров) это основной и самый предсказуемый путь. Автор ncnn прямо пишет в своём демо: *«Most small models run slower on GPU than on CPU, this is common»* ✅ ([nihui/ncnn-android-ppocrv5](https://github.com/nihui/ncnn-android-ppocrv5)).
-- **GPU.** На Snapdragon это Adreno 750 (OpenCL, Vulkan, хорошо поддерживается LiteRT GPU и ncnn Vulkan). На Exynos это Xclipse 940: в синтетике OpenCL на уровне Adreno 750 ([Wccftech](https://wccftech.com/exynos-xclipse-940-slower-than-the-snapdragon-8-gen-3-adreno-750-in-opencl-vulkan-tests/)), но как работают с ним делегаты LiteRT GPU и ncnn Vulkan, я не проверил ⚠️.
-- **NPU.** NNAPI в Android объявлен устаревшим начиная с Android 15 ✅ ([NNAPI Migration Guide](https://developer.android.com/ndk/guides/neuralnetworks/migration-guide)), полагаться на него не стоит.
-  - Snapdragon: ONNX Runtime QNN EP (Maven-пакет `onnxruntime-android-qnn`, [документация](https://onnxruntime.ai/docs/execution-providers/QNN-ExecutionProvider.html)) и LiteRT NPU (рантайм Qualcomm под Hexagon v75) ✅.
-  - Exynos: в LiteRT заявлен «Samsung Exynos AI LiteCore», но готового рантайм-модуля нет, dispatch-библиотеку нужно собирать из исходников ✅ ([LiteRT NPU](https://developers.google.com/edge/litert/next/npu)). Для домашнего проекта это непрактично.
-  - Вывод: **NPU для нашей задачи не нужен.** Rec-модель с динамической шириной входа плохо ложится на NPU: обычно нужны фиксированные формы и квантование. Выигрыш на модели такого размера сомнителен (оценка).
-- **ОС:** S24 вышел на Android 14 и получает обновления. В декабре 2026 на нём, вероятно, Android 16 / One UI 8.x ⚠️. Нам подходит любая из этих версий: CameraX, foreground service и WifiLock low-latency доступны с Android 10–14.
+- **CPU (ARM64, NEON/XNNPACK)** is equally available on both variants. For a tiny rec model (~2M parameters) this is the main and most predictable path. The ncnn author writes directly in his demo: *"Most small models run slower on GPU than on CPU, this is common"* ✅ ([nihui/ncnn-android-ppocrv5](https://github.com/nihui/ncnn-android-ppocrv5)).
+- **GPU.** On Snapdragon this is the Adreno 750 (OpenCL, Vulkan, well supported by LiteRT GPU and ncnn Vulkan). On Exynos this is the Xclipse 940: in synthetics OpenCL is on the level of the Adreno 750 ([Wccftech](https://wccftech.com/exynos-xclipse-940-slower-than-the-snapdragon-8-gen-3-adreno-750-in-opencl-vulkan-tests/)), but how the LiteRT GPU delegates and ncnn Vulkan work with it, I did not check ⚠️.
+- **NPU.** NNAPI is declared deprecated in Android starting with Android 15 ✅ ([NNAPI Migration Guide](https://developer.android.com/ndk/guides/neuralnetworks/migration-guide)), it should not be relied on.
+  - Snapdragon: ONNX Runtime QNN EP (the Maven package `onnxruntime-android-qnn`, [documentation](https://onnxruntime.ai/docs/execution-providers/QNN-ExecutionProvider.html)) and LiteRT NPU (the Qualcomm runtime for Hexagon v75) ✅.
+  - Exynos: LiteRT declares "Samsung Exynos AI LiteCore", but there is no ready runtime module, the dispatch library has to be built from source ✅ ([LiteRT NPU](https://developers.google.com/edge/litert/next/npu)). For a home project this is impractical.
+  - Conclusion: **we do not need the NPU for our task.** A rec model with a dynamic input width fits an NPU poorly: fixed shapes and quantization are usually needed. The gain on a model of this size is doubtful (estimate).
+- **OS:** the S24 shipped with Android 14 and gets updates. In December 2026 it is probably on Android 16 / One UI 8.x ⚠️. Any of these versions suits us: CameraX, a foreground service and a low-latency WifiLock are available since Android 10–14.
 
 ---
 
-## 1. OCR на телефоне: варианты
+## 1. OCR on the phone: options
 
-### 1.1 Google ML Kit Text Recognition v2 — **русского нет** ❌
+### 1.1 Google ML Kit Text Recognition v2 — **no Russian** ❌
 
-- **Что это:** бесплатный on-device OCR от Google (`com.google.mlkit:text-recognition`), отлично интегрирован с CameraX (`MlKitAnalyzer`).
-- **Русский:** **не поддерживается** ✅. На официальной странице языков ([v2/languages](https://developers.google.com/ml-kit/vision/text-recognition/v2/languages)) поддержаны только письменности Latin, Chinese, Devanagari, Japanese и Korean. Среди 37 «supported» языков русского нет. «Cyrillic script model» упомянута только в таблице «mapped languages» (для осетинского и туркменского), и выбрать её через публичный API нельзя: класса `TextRecognizerOptions` для кириллицы нет.
-- **Вывод:** для субтитров «Имя: текст» на кириллице не подходит.
+- **What it is:** a free on-device OCR from Google (`com.google.mlkit:text-recognition`), nicely integrated with CameraX (`MlKitAnalyzer`).
+- **Russian:** **not supported** ✅. The official languages page ([v2/languages](https://developers.google.com/ml-kit/vision/text-recognition/v2/languages)) supports only the Latin, Chinese, Devanagari, Japanese and Korean scripts. Russian is not among the 37 "supported" languages. A "Cyrillic script model" is mentioned only in the "mapped languages" table (for Ossetian and Turkmen), and it cannot be selected through the public API: there is no `TextRecognizerOptions` class for Cyrillic.
+- **Conclusion:** not suitable for "Name: text" subtitles in Cyrillic.
 
-### 1.2 PP-OCRv5 `eslav` / `cyrillic` через ONNX Runtime Android — **основной кандидат** ✅
+### 1.2 PP-OCRv5 `eslav` / `cyrillic` via ONNX Runtime Android — **the main candidate** ✅
 
-- **Что это:** те же модели PaddleOCR, что и в плане для ПК. `eslav_PP-OCRv5_mobile_rec` покрывает русский, белорусский, украинский и английский. Точность на внутреннем наборе 81.6% по [странице мультиязычных моделей](https://www.paddleocr.ai/main/en/version3.x/algorithm/PP-OCRv5/PP-OCRv5_multi_languages.html) (в tools-catalog записано 85.8% из release notes; источники расходятся ⚠️). `cyrillic_PP-OCRv5_mobile_rec` даёт 80.27%.
-- **Готовая ONNX-модель:** [PaddlePaddle/eslav_PP-OCRv5_mobile_rec_onnx](https://huggingface.co/PaddlePaddle/eslav_PP-OCRv5_mobile_rec_onnx) (`inference.onnx` + `inference.yml`, обновлено 05.2026) ✅. Словарь символов лежит прямо в `inference.yml` (`PostProcess.character_dict`) ✅.
-- **Официальный Android-SDK PaddleOCR:** [`deploy/ppocr-android`](https://github.com/PaddlePaddle/PaddleOCR/tree/main/deploy/ppocr-android) ✅. Это Kotlin, ONNX Runtime 1.21.1, OpenCV, minSdk 26, Apache-2.0. API: `PaddleOCR.create(context, config, engineConfig, detModelAssetPath, recModelAssetPath, recConfigAssetPath)`, затем `recognize(bitmap)`. Результат содержит тайминги по этапам ([документация](https://www.paddleocr.ai/v3.7.0/en/version3.x/inference_deployment/cross_platform/android_deployment.html)).
-  - Официально проверены PP-OCRv5_mobile и PP-OCRv6. Мультиязычные rec-модели в документации не упомянуты, но rec-конфиг подаётся как `inference.yml`, поэтому подстановка eslav, скорее всего, заработает без правок кода ⚠️ (не проверено).
-  - По коду (`ORTSessionManager.kt`) используется только CPU EP ORT с `numThreads=4` по умолчанию. XNNPACK, NNAPI и QNN не подключены ✅. XNNPACK EP входит в стандартный `onnxruntime-android` ✅ ([документация XNNPACK EP](https://onnxruntime.ai/docs/execution-providers/Xnnpack-ExecutionProvider.html)), его можно добавить и сравнить.
-  - Живой камеры в демо нет, только выбор картинки из галереи. Камеру придётся добавить самому через CameraX.
-  - Rec-препроцессор: высота 48, ширина пропорциональна, максимум 3200 ✅ (`RecPreprocessor.kt`).
-- **Замер скорости, который удалось найти:** в документации есть пример вывода бенчмарка: устройство GM1900 (OnePlus 7, Snapdragon 855, 2019 г.), Android 9, 5 строк, **распознавание 66.2 мс на все 5 строк**, детекция 348.7 мс, холодная загрузка 158 мс ✅. Это один прогон старой модели (v5 mobile, китайский словарь, он больше eslav), а не официальный бенчмарк.
-- **Оценка для S24:** CPU S24 в однопотоке примерно в 1.5–2.5 раза быстрее SD855 (оценка). Значит, **rec одной-двух строк займёт ~5–30 мс** (оценка), детектор (если он нужен) ~80–200 мс (оценка). Детектор нам не нужен: строки режем сами, по проекции маски.
+- **What it is:** the same PaddleOCR models as in the PC plan. `eslav_PP-OCRv5_mobile_rec` covers Russian, Belarusian, Ukrainian and English. Accuracy on the internal set is 81.6% per the [multilingual models page](https://www.paddleocr.ai/main/en/version3.x/algorithm/PP-OCRv5/PP-OCRv5_multi_languages.html) (tools-catalog has 85.8% from the release notes; the sources disagree ⚠️). `cyrillic_PP-OCRv5_mobile_rec` gives 80.27%.
+- **A ready ONNX model:** [PaddlePaddle/eslav_PP-OCRv5_mobile_rec_onnx](https://huggingface.co/PaddlePaddle/eslav_PP-OCRv5_mobile_rec_onnx) (`inference.onnx` + `inference.yml`, updated 05.2026) ✅. The character dictionary lies right in `inference.yml` (`PostProcess.character_dict`) ✅.
+- **The official PaddleOCR Android SDK:** [`deploy/ppocr-android`](https://github.com/PaddlePaddle/PaddleOCR/tree/main/deploy/ppocr-android) ✅. It is Kotlin, ONNX Runtime 1.21.1, OpenCV, minSdk 26, Apache-2.0. API: `PaddleOCR.create(context, config, engineConfig, detModelAssetPath, recModelAssetPath, recConfigAssetPath)`, then `recognize(bitmap)`. The result contains timings by stage ([documentation](https://www.paddleocr.ai/v3.7.0/en/version3.x/inference_deployment/cross_platform/android_deployment.html)).
+  - PP-OCRv5_mobile and PP-OCRv6 are officially verified. Multilingual rec models are not mentioned in the documentation, but the rec config is supplied as `inference.yml`, so substituting eslav will most likely work without code changes ⚠️ (not checked).
+  - By the code (`ORTSessionManager.kt`) only the ORT CPU EP is used with `numThreads=4` by default. XNNPACK, NNAPI and QNN are not connected ✅. The XNNPACK EP is part of the standard `onnxruntime-android` ✅ ([XNNPACK EP documentation](https://onnxruntime.ai/docs/execution-providers/Xnnpack-ExecutionProvider.html)), it can be added and compared.
+  - There is no live camera in the demo, only picking a picture from the gallery. The camera would have to be added through CameraX by ourselves.
+  - The rec preprocessor: height 48, width proportional, maximum 3200 ✅ (`RecPreprocessor.kt`).
+- **The speed measurement I managed to find:** the documentation has an example benchmark output: device GM1900 (OnePlus 7, Snapdragon 855, 2019), Android 9, 5 lines, **recognition 66.2 ms for all 5 lines**, detection 348.7 ms, cold load 158 ms ✅. This is a single run of an old model (v5 mobile, Chinese dictionary, which is larger than eslav), not an official benchmark.
+- **Estimate for the S24:** the S24's single-thread CPU is about 1.5–2.5 times faster than the SD855 (estimate). So **rec of one or two lines will take ~5–30 ms** (estimate), the detector (if needed) ~80–200 ms (estimate). We do not need the detector: we cut the lines ourselves, by the mask projection.
 
-### 1.3 PP-OCRv5 через ncnn — **готовый демо с кириллицей и живой камерой** ✅
+### 1.3 PP-OCRv5 via ncnn — **a ready demo with Cyrillic and a live camera** ✅
 
-- [nihui/ncnn-android-ppocrv5](https://github.com/nihui/ncnn-android-ppocrv5): автор ncnn, активно обновляется (10.2026), есть готовый APK. NDK-камера, живое распознавание, выбор CPU или GPU (Vulkan). Модели переведены на динамическую форму входа.
-- [MistAsh/ncnn-android-ppocrv5-ru-fuzzy](https://github.com/MistAsh/ncnn-android-ppocrv5-ru-fuzzy): форк, где китайская rec-модель **заменена на `cyrillic_PP-OCRv5_mobile_rec`** (сконвертирована в ncnn) ✅ по README. Распознаёт по кнопке, а не потоком.
-- Готовые ncnn-веса eslav и cyrillic: [HF qefro/pp-OCRv5-6-ncnn](https://huggingface.co/developerabu/pp-OCRv5-6-ncnn) ⚠️ (сторонний репозиторий).
-- **Плюсы:** нативный C++, очень быстро на ARM, демо уже умеет камеру. **Минусы:** код на C++/JNI, сборка с NDK, opencv-mobile, ncnn. Цифр скорости в README нет.
+- [nihui/ncnn-android-ppocrv5](https://github.com/nihui/ncnn-android-ppocrv5): by the ncnn author, actively updated (10.2026), a ready APK exists. NDK camera, live recognition, a choice of CPU or GPU (Vulkan). The models were converted to a dynamic input shape.
+- [MistAsh/ncnn-android-ppocrv5-ru-fuzzy](https://github.com/MistAsh/ncnn-android-ppocrv5-ru-fuzzy): a fork where the Chinese rec model is **replaced by `cyrillic_PP-OCRv5_mobile_rec`** (converted to ncnn) ✅ per the README. It recognizes on a button press, not as a stream.
+- Ready ncnn weights for eslav and cyrillic: [HF qefro/pp-OCRv5-6-ncnn](https://huggingface.co/developerabu/pp-OCRv5-6-ncnn) ⚠️ (a third-party repository).
+- **Pros:** native C++, very fast on ARM, the demo already handles the camera. **Cons:** C++/JNI code, building with the NDK, opencv-mobile, ncnn. There are no speed figures in the README.
 
-### 1.4 PP-OCRv5 через LiteRT (TFLite)
+### 1.4 PP-OCRv5 via LiteRT (TFLite)
 
-- [iFleey/PPOCRv5-Android](https://github.com/iFleey/PPOCRv5-Android): CameraX, живой OCR, LiteRT с GPU (OpenCL) и запасным CPU XNNPACK, FP16 .tflite. Модели только основные (CJK + латиница, `keys_v5.txt`), кириллицы нет. eslav пришлось бы конвертировать в .tflite самому ⚠️. Автор пишет о «2-4x speedup» на GPU без цифр по устройствам. Для нас интересен как образец кода «CameraX → JNI → OCR».
+- [iFleey/PPOCRv5-Android](https://github.com/iFleey/PPOCRv5-Android): CameraX, live OCR, LiteRT with GPU (OpenCL) and a fallback CPU XNNPACK, FP16 .tflite. Only the main models (CJK + Latin, `keys_v5.txt`), no Cyrillic. We would have to convert eslav to .tflite ourselves ⚠️. The author writes about a "2-4x speedup" on the GPU without per-device figures. For us it is interesting as a code sample of "CameraX → JNI → OCR".
 
 ### 1.5 Paddle Lite / FastDeploy
 
-- Paddle Lite: официальный shell-демо в `Paddle-Lite-Demo` (ветка `feature/paddle-x`), Paddle Lite 2.14rc, только CPU (`valid_targets=arm`), проверены PP-OCRv3/v4/v5 mobile ✅ ([документация](https://www.paddleocr.ai/v3.3.1/en/version3.x/deployment/on_device_deployment.html)). Сам PaddleOCR в 3.7 перешёл для Android на ONNX Runtime (см. 1.2). Paddle Lite можно считать устаревающим путём ⚠️.
-- [equationl/paddleocr4android](https://github.com/equationl/paddleocr4android): удобная обёртка над Paddle Lite (v1.3.0, 02.2026). Мультиязычные модели нужно конвертировать в `.nb` самому ⚠️.
-- FastDeploy для Android новых релизов не получал. Не рекомендую ⚠️ (не перепроверял).
+- Paddle Lite: an official shell demo in `Paddle-Lite-Demo` (branch `feature/paddle-x`), Paddle Lite 2.14rc, CPU only (`valid_targets=arm`), PP-OCRv3/v4/v5 mobile verified ✅ ([documentation](https://www.paddleocr.ai/v3.3.1/en/version3.x/deployment/on_device_deployment.html)). PaddleOCR itself moved to ONNX Runtime for Android in 3.7 (see 1.2). Paddle Lite can be considered a fading path ⚠️.
+- [equationl/paddleocr4android](https://github.com/equationl/paddleocr4android): a convenient wrapper over Paddle Lite (v1.3.0, 02.2026). Multilingual models have to be converted to `.nb` ourselves ⚠️.
+- FastDeploy for Android has had no new releases. I do not recommend it ⚠️ (not re-checked).
 
 ### 1.6 MNN
 
-- [alibaba/MNN](https://github.com/alibaba/MNN) 3.6.2 (10.2026) активно развивается. RapidOCR умеет MNN как бэкенд на ПК. Готового Android-демо с eslav я не нашёл. Смысла выбирать его вместо ORT или ncnn нет.
+- [alibaba/MNN](https://github.com/alibaba/MNN) 3.6.2 (10.2026) is actively developed. RapidOCR can use MNN as a backend on the PC. I found no ready Android demo with eslav. There is no point in choosing it over ORT or ncnn.
 
-### 1.7 RapidOCR на Android
+### 1.7 RapidOCR on Android
 
-- [RapidAI/RapidOcrAndroidOnnx](https://github.com/RapidAI/RapidOcrAndroidOnnx): последний релиз 1.3.0 от 02.2023, модели PP-OCRv3, кириллицы нет ✅ (по GitHub API). Фактически заброшен. Его заменил официальный `ppocr-android` из PaddleOCR.
+- [RapidAI/RapidOcrAndroidOnnx](https://github.com/RapidAI/RapidOcrAndroidOnnx): the last release 1.3.0 of 02.2023, PP-OCRv3 models, no Cyrillic ✅ (per the GitHub API). Effectively abandoned. It was replaced by the official `ppocr-android` from PaddleOCR.
 
 ### 1.8 Tesseract4Android (rus)
 
-- [adaptech-cz/Tesseract4Android](https://github.com/adaptech-cz/Tesseract4Android) 4.9.0 (06.2025), Apache-2.0, Tesseract 5. Нужен `rus.traineddata` (tessdata_fast или best).
-- Русский поддерживается ✅. Скорость на строку — десятки–сотни мс (оценка). На снимке экрана камерой (муар, обводка субтитров) LSTM Tesseract обычно хуже PP-OCR (оценка). Подходит как простой запасной вариант, но не как основной.
+- [adaptech-cz/Tesseract4Android](https://github.com/adaptech-cz/Tesseract4Android) 4.9.0 (06.2025), Apache-2.0, Tesseract 5. Needs `rus.traineddata` (tessdata_fast or best).
+- Russian is supported ✅. Speed per line — tens to hundreds of ms (estimate). On a camera shot of a screen (moiré, subtitle outline) Tesseract's LSTM is usually worse than PP-OCR (estimate). Suitable as a simple fallback, but not as the main one.
 
-### 1.9 Gemini Nano / ML Kit GenAI, Galaxy AI, встроенные API — **не подходят**
+### 1.9 Gemini Nano / ML Kit GenAI, Galaxy AI, built-in APIs — **not suitable**
 
-- **ML Kit GenAI Prompt API** (`com.google.mlkit:genai-prompt`, GA) принимает картинку и текст ✅ ([документация](https://developers.google.com/ml-kit/genai/prompt/android)). Но **Galaxy S24 нет в списках поддерживаемых устройств**: у Samsung начиная с S25 ✅ ([обзор GenAI](https://developers.google.com/ml-kit/genai)). Кроме того, API работает только в foreground, есть квота по батарее (`PER_APP_BATTERY_USE_QUOTA_EXCEEDED`), а одно кодирование картинки занимает ~0.6–0.8 с даже на Pixel 10 Pro ✅ ([блог Android Developers, 08.2025](https://android-developers.googleblog.com/2025/08/the-latest-gemini-nano-with-on-device-ml-kit-genai-apis.html)). Для субтитров с задержкой в десятки мс это не годится.
-- **ML Kit GenAI Image Description** описывает сцену, а не распознаёт текст, и только на английском ✅ ([документация](https://developers.google.com/ml-kit/genai/image-description/android)).
-- **Galaxy AI** (AI Select, извлечение текста в Галерее и т.п.) — функции для пользователя. Публичного API для сторонних приложений я не нашёл ⚠️. Exynos AI Studio (бывший ENN SDK) — инструментарий для NPU, а не OCR-сервис.
-- **Встроенного OCR-API в Android нет.** Google Lens работает только через UI, без программного интерфейса.
+- **ML Kit GenAI Prompt API** (`com.google.mlkit:genai-prompt`, GA) accepts an image and text ✅ ([documentation](https://developers.google.com/ml-kit/genai/prompt/android)). But **the Galaxy S24 is not in the lists of supported devices**: for Samsung starting from the S25 ✅ ([GenAI overview](https://developers.google.com/ml-kit/genai)). Besides, the API works only in the foreground, there is a battery quota (`PER_APP_BATTERY_USE_QUOTA_EXCEEDED`), and a single image encoding takes ~0.6–0.8 s even on a Pixel 10 Pro ✅ ([Android Developers blog, 08.2025](https://android-developers.googleblog.com/2025/08/the-latest-gemini-nano-with-on-device-ml-kit-genai-apis.html)). For subtitles with a latency of tens of ms this is no good.
+- **ML Kit GenAI Image Description** describes a scene, does not recognize text, and only in English ✅ ([documentation](https://developers.google.com/ml-kit/genai/image-description/android)).
+- **Galaxy AI** (AI Select, text extraction in the Gallery etc.) — user-facing features. I found no public API for third-party applications ⚠️. Exynos AI Studio (formerly ENN SDK) is NPU tooling, not an OCR service.
+- **There is no built-in OCR API in Android.** Google Lens works only through the UI, without a programmatic interface.
 
-### 1.10 Сводка по OCR на телефоне
+### 1.10 Summary of OCR on the phone
 
-| Вариант | Русский | Скорость rec 1–2 строк на S24 | Готовность | Вердикт |
+| Option | Russian | Rec speed for 1–2 lines on the S24 | Readiness | Verdict |
 |---|---|---|---|---|
-| ML Kit Text Recognition v2 | ❌ нет | — | высокая | не подходит |
-| PP-OCRv5 eslav + ONNX Runtime (PaddleOCR `ppocr-android`) | ✅ | ~5–30 мс (оценка) | официальный SDK на Kotlin, камеры нет | **основной** |
-| PP-OCRv5 eslav/cyrillic + ncnn (nihui / MistAsh) | ✅ (cyrillic уже в форке) | ~5–30 мс (оценка) | демо с камерой, C++ | **альтернатива** |
-| PP-OCRv5 + LiteRT (iFleey) | нужна конвертация | GPU/CPU, нет цифр | демо с CameraX | образец кода |
-| Paddle Lite | нужна конвертация `.nb` | CPU | устаревает | нет |
-| Tesseract4Android rus | ✅ | десятки–сотни мс (оценка) | высокая | запасной |
-| Gemini Nano / GenAI | S24 не поддержан | ≥0.6 с только на кодирование | — | нет |
+| ML Kit Text Recognition v2 | ❌ no | — | high | not suitable |
+| PP-OCRv5 eslav + ONNX Runtime (PaddleOCR `ppocr-android`) | ✅ | ~5–30 ms (estimate) | an official Kotlin SDK, no camera | **main** |
+| PP-OCRv5 eslav/cyrillic + ncnn (nihui / MistAsh) | ✅ (cyrillic is already in the fork) | ~5–30 ms (estimate) | a demo with a camera, C++ | **alternative** |
+| PP-OCRv5 + LiteRT (iFleey) | needs conversion | GPU/CPU, no figures | a demo with CameraX | a code sample |
+| Paddle Lite | needs `.nb` conversion | CPU | fading | no |
+| Tesseract4Android rus | ✅ | tens to hundreds of ms (estimate) | high | fallback |
+| Gemini Nano / GenAI | S24 not supported | ≥0.6 s for encoding alone | — | no |
 
-### 1.11 Нагрев и батарея за 2 часа
+### 1.11 Heating and battery over 2 hours
 
-- Камера на флагманах Samsung сильно греет телефон. На форумах Samsung пишут о нагреве уже через минуты работы камеры и о том, что при перегреве камера гаснет или ограничивает работу ⚠️ (это отзывы пользователей, а не замеры: [Samsung Community](https://eu.community.samsung.com/t5/galaxy-s24-series/samsung-s24-ultra-overheating-and-draining-battery-while-using/td-p/9278852)). Отдельно жалуются на Exynos-версию ⚠️.
-- **Как снизить нагрев (оценки и практика):**
-  - Разрешение анализа: не 4K, а 1280×720 или 1920×1080 (у CameraX `ImageAnalysis` по умолчанию 640×480 ✅). Для крупного текста субтитров обычно хватает 1080p (оценка).
-  - 30 fps вместо 60, если по замерам 30 достаточно.
-  - **Не кодировать видео** (это главный плюс OCR на телефоне) и не держать `Preview` на полную яркость. Экран нужен включённым (см. раздел 2), но яркость можно поставить на минимум.
-  - OCR запускать только при смене текста (это уже заложено в change detector), а не на каждом кадре.
-  - Следить за `PowerManager.getThermalHeadroom()` и `addThermalStatusListener()` и при росте температуры снижать fps.
-  - Зарядка: зарядка греет сильнее, чем работа от сети. У Samsung есть «Pause USB PD charging when gaming» (питание в обход батареи), но он работает **только для игр в Game Booster** и требует зарядки PPS ≥25 Вт ✅ ([Samsung](https://www.samsung.com/uk/support/apps-services/pause-usb-pd-power-delivery-charging-when-gaming-feature-on-your-galaxy-device)). Сработает ли он, если добавить своё приложение в Game Launcher как игру, не проверено ⚠️. Ещё вариант — «Защита батареи» (заряд до 80%): когда батарея заполнена, она меньше греется ⚠️.
-  - Снять чехол, поставить телефон так, чтобы спина обдувалась, держать подальше от тёплого телевизора.
-- **Батарея:** при подключённой зарядке на 15–25 Вт разряда за 2 часа быть не должно. Камера + CPU + экран потребляют, по оценке, 3–6 Вт (оценка). При питании от USB-порта ПК (USB 2.0/3.0, 2.5–4.5 Вт) **телефон может медленно разряжаться** (оценка). Для USB-варианта связи нужен хаб с отдельным питанием или порт ПК с PD.
+- The camera on Samsung flagships heats the phone a lot. Samsung forums write about heating within minutes of camera use and about the camera going dark or limiting operation on overheating ⚠️ (these are user reports, not measurements: [Samsung Community](https://eu.community.samsung.com/t5/galaxy-s24-series/samsung-s24-ultra-overheating-and-draining-battery-while-using/td-p/9278852)). The Exynos version is complained about separately ⚠️.
+- **How to reduce heating (estimates and practice):**
+  - Analysis resolution: not 4K, but 1280×720 or 1920×1080 (CameraX `ImageAnalysis` defaults to 640×480 ✅). For the large subtitle text 1080p is usually enough (estimate).
+  - 30 fps instead of 60, if measurements show 30 is enough.
+  - **Do not encode video** (this is the main advantage of OCR on the phone) and do not keep `Preview` at full brightness. The screen must stay on (see section 2), but the brightness can be set to the minimum.
+  - Run OCR only on a text change (this is already built into the change detector), not on every frame.
+  - Watch `PowerManager.getThermalHeadroom()` and `addThermalStatusListener()` and lower the fps as the temperature rises.
+  - Charging: charging heats more than running from the mains. Samsung has "Pause USB PD charging when gaming" (power bypassing the battery), but it works **only for games in Game Booster** and requires PPS charging ≥25 W ✅ ([Samsung](https://www.samsung.com/uk/support/apps-services/pause-usb-pd-power-delivery-charging-when-gaming-feature-on-your-galaxy-device)). Whether it works if our own application is added to Game Launcher as a game is not checked ⚠️. Another option is "Battery protection" (charging to 80%): when the battery is full, it heats less ⚠️.
+  - Take off the case, place the phone so that its back is ventilated, keep it away from the warm TV.
+- **Battery:** with a charger of 15–25 W connected there should be no discharge over 2 hours. Camera + CPU + screen consume, by estimate, 3–6 W (estimate). When powered from a PC USB port (USB 2.0/3.0, 2.5–4.5 W) **the phone may slowly discharge** (estimate). The USB communication variant needs a hub with separate power or a PC port with PD.
 
 ---
 
-## 2. Канал связи телефон ↔ ПК
+## 2. The phone ↔ PC communication channel
 
-Трафик крошечный: несколько сообщений в секунду по ~200–500 байт JSON (или 5–30 КБ при гибриде с ROI-картинкой). Значит, всё решают **задержка и дрожание (jitter) одного маленького пакета**, а не пропускная способность.
+The traffic is tiny: a few messages per second of ~200–500 bytes of JSON (or 5–30 KB with the hybrid with an ROI picture). So everything is decided by the **latency and jitter of one small packet**, not by throughput.
 
-### 2.1 Сравнение протоколов
+### 2.1 Protocol comparison
 
-| Вариант | Задержка маленького сообщения (оценка) | Сложность на Android | Сложность на ПК (Python) | Комментарий |
+| Option | Small-message latency (estimate) | Android complexity | PC complexity (Python) | Comment |
 |---|---|---|---|---|
-| **Простой TCP** (строки JSON, `\n`) + `TCP_NODELAY` | ≈ RTT/2 сети, +0 | `java.net.Socket`, просто | `asyncio.start_server`, просто | минимум накладных расходов; переподключение пишется вручную |
-| **WebSocket** (OkHttp на телефоне, `websockets` на ПК) | ≈ как TCP (+2–14 байт кадра) | OkHttp, просто | `websockets`, просто | ping/pong, понятные кадры, легко отлаживать; **рекомендую** |
-| UDP | ≈ RTT/2, без задержек на ретрансмиссию | просто | просто | потеря пакета означает потерю реплики; придётся делать подтверждения и повторы. Выигрыш перед TCP на LAN — единицы мс (оценка) |
-| HTTP POST / long-poll | +1–5 мс на запрос (оценка) | просто | FastAPI/aiohttp | лишние заголовки, а long-poll на ровном месте добавляет ещё одну задержку |
-| MQTT | +брокер (Mosquitto), +1–5 мс (оценка) | Paho/HiveMQ | paho-mqtt | лишний процесс; полезен, только если потребителей много |
-| gRPC (streaming) | ≈ TCP + HTTP/2 | grpc-kotlin + protobuf, тяжелее | grpcio | строгая схема, но это избыточно для одного типа сообщения |
-| WebRTC DataChannel | ≈ UDP/SCTP, но ICE, DTLS, сигналинг | тяжело | aiortc | имеет смысл, только если одновременно гнать видео |
-| **ADB по USB** (`adb reverse tcp:8765 tcp:8765`) | ~1 мс и стабильно (оценка) | приложение подключается к `127.0.0.1:8765` | сервер слушает localhost | нет Wi-Fi, нет jitter; телефон заодно заряжается; нужна отладка по USB (она уже нужна для scrcpy) |
+| **Plain TCP** (JSON lines, `\n`) + `TCP_NODELAY` | ≈ network RTT/2, +0 | `java.net.Socket`, simple | `asyncio.start_server`, simple | minimal overhead; reconnection is written by hand |
+| **WebSocket** (OkHttp on the phone, `websockets` on the PC) | ≈ like TCP (+2–14 bytes of frame) | OkHttp, simple | `websockets`, simple | ping/pong, clear frames, easy to debug; **recommended** |
+| UDP | ≈ RTT/2, without retransmission delays | simple | simple | a lost packet means a lost utterance; acks and retries would have to be built. The gain over TCP on a LAN is units of ms (estimate) |
+| HTTP POST / long-poll | +1–5 ms per request (estimate) | simple | FastAPI/aiohttp | extra headers, and long-poll adds one more delay for nothing |
+| MQTT | +broker (Mosquitto), +1–5 ms (estimate) | Paho/HiveMQ | paho-mqtt | an extra process; useful only if there are many consumers |
+| gRPC (streaming) | ≈ TCP + HTTP/2 | grpc-kotlin + protobuf, heavier | grpcio | a strict schema, but excessive for one message type |
+| WebRTC DataChannel | ≈ UDP/SCTP, but ICE, DTLS, signaling | heavy | aiortc | makes sense only if video is streamed at the same time |
+| **ADB over USB** (`adb reverse tcp:8765 tcp:8765`) | ~1 ms and stable (estimate) | the app connects to `127.0.0.1:8765` | the server listens on localhost | no Wi-Fi, no jitter; the phone charges at the same time; USB debugging is needed (it is already needed for scrcpy) |
 
-### 2.2 Wi-Fi: на что обратить внимание
+### 2.2 Wi-Fi: what to pay attention to
 
-- **Режим энергосбережения Wi-Fi** (802.11 power save, «doze») заставляет телефон просыпаться только на маяки и DTIM. Поэтому пакеты к телефону и от него могут ждать до ~100–300 мс (оценка, зависит от DTIM роутера). На передачу от телефона влияет меньше, чем на приём, но тоже влияет.
-- **Решение:** `WifiManager.createWifiLock(WIFI_MODE_FULL_LOW_LATENCY, tag).acquire()` (с Android 10) ✅ ([WifiManager](https://developer.android.com/reference/android/net/wifi/WifiManager#WIFI_MODE_FULL_LOW_LATENCY), [AOSP Wi-Fi low latency](https://source.android.com/docs/core/connect/wifi-low-latency)):
-  - фреймворк явно отключает power save, а драйвер может уменьшить сканирование и роуминг;
-  - **лок действует, только если** телефон подключён к точке доступа, **экран включён и приложение на переднем плане** ✅;
-  - `WIFI_MODE_FULL_HIGH_PERF` устарел (API 34) и автоматически заменяется на LOW_LATENCY ✅;
-  - проверить, что режим реально включился: `adb shell cmd wifi force-low-latency-mode enabled` для теста и `ping` с ПК на телефон с режимом и без, как в методике AOSP ✅.
-- Типичный RTT по LAN на 5 ГГц без нагрузки — 2–10 мс, с редкими выбросами в десятки мс (оценка; зависит от роутера и эфира). 2.4 ГГц и загруженный эфир дают больше выбросов. Лучше держать телефон и ПК в одной сети 5/6 ГГц, а ПК подключить к роутеру кабелем.
-- **Обнаружение ПК:** проще всего фиксированный IP ПК (резервация DHCP на роутере) в настройках приложения. NSD/mDNS (`NsdManager` на Android, `zeroconf` на Python) удобнее, но добавляет код и иногда глючит на Windows (брандмауэр, несколько сетевых адаптеров) ⚠️. Для USB-варианта обнаружение не нужно, всегда `127.0.0.1`.
+- **Wi-Fi power-save mode** (802.11 power save, "doze") makes the phone wake up only for beacons and DTIM. So packets to and from the phone may wait up to ~100–300 ms (estimate, depends on the router's DTIM). Transmission from the phone is affected less than reception, but it is still affected.
+- **Solution:** `WifiManager.createWifiLock(WIFI_MODE_FULL_LOW_LATENCY, tag).acquire()` (since Android 10) ✅ ([WifiManager](https://developer.android.com/reference/android/net/wifi/WifiManager#WIFI_MODE_FULL_LOW_LATENCY), [AOSP Wi-Fi low latency](https://source.android.com/docs/core/connect/wifi-low-latency)):
+  - the framework explicitly disables power save, and the driver may reduce scanning and roaming;
+  - **the lock works only if** the phone is connected to an access point, **the screen is on and the application is in the foreground** ✅;
+  - `WIFI_MODE_FULL_HIGH_PERF` is deprecated (API 34) and automatically replaced by LOW_LATENCY ✅;
+  - check that the mode really switched on: `adb shell cmd wifi force-low-latency-mode enabled` for a test and `ping` from the PC to the phone with and without the mode, as in the AOSP methodology ✅.
+- A typical LAN RTT on 5 GHz without load is 2–10 ms, with rare spikes of tens of ms (estimate; depends on the router and the air). 2.4 GHz and a busy air give more spikes. It is better to keep the phone and the PC on one 5/6 GHz network and connect the PC to the router by cable.
+- **Discovering the PC:** the simplest is a fixed PC IP (a DHCP reservation on the router) in the application settings. NSD/mDNS (`NsdManager` on Android, `zeroconf` in Python) is more convenient, but adds code and sometimes glitches on Windows (firewall, several network adapters) ⚠️. For the USB variant discovery is not needed, it is always `127.0.0.1`.
 
-### 2.3 Как держать камеру и экран включёнными 2 часа
+### 2.3 How to keep the camera and screen on for 2 hours
 
-- **Лучше всего — Activity на переднем плане** с `FLAG_KEEP_SCREEN_ON` (или `android:keepScreenOn`), минимальной яркостью и превью камеры (можно маленьким). Это заодно выполняет условия LOW_LATENCY WifiLock (экран включён, приложение на переднем плане).
-- Дополнительно foreground service типа `camera` (`FOREGROUND_SERVICE_CAMERA`, Android 14+). Камера подпадает под ограничение while-in-use: **запустить такой сервис из фона нельзя**, только пока приложение видимо ✅ ([FGS types](https://developer.android.com/develop/background-work/services/fgs/service-types#camera)). Сервис страхует от того, что система убьёт процесс, если случайно свернуть приложение.
-- Отключить оптимизацию батареи для приложения (Настройки → Приложения → Батарея → «Без ограничений») и убрать его из «спящих приложений» Samsung ⚠️ (меню у Samsung зависит от версии One UI).
-- `PARTIAL_WAKE_LOCK` при включённом экране не нужен. Но если однажды захочется работать с выключенным экраном, учтите: LOW_LATENCY-лок тогда не действует.
+- **Best of all — a foreground Activity** with `FLAG_KEEP_SCREEN_ON` (or `android:keepScreenOn`), minimal brightness and a camera preview (can be small). This also satisfies the conditions of the LOW_LATENCY WifiLock (screen on, application in the foreground).
+- Additionally a foreground service of type `camera` (`FOREGROUND_SERVICE_CAMERA`, Android 14+). The camera falls under the while-in-use restriction: **such a service cannot be started from the background**, only while the application is visible ✅ ([FGS types](https://developer.android.com/develop/background-work/services/fgs/service-types#camera)). The service insures against the system killing the process if the application is accidentally minimized.
+- Turn off battery optimization for the application (Settings → Apps → Battery → "Unrestricted") and remove it from Samsung's "sleeping apps" ⚠️ (Samsung's menu depends on the One UI version).
+- `PARTIAL_WAKE_LOCK` is not needed with the screen on. But if one day you want to work with the screen off, keep in mind: the LOW_LATENCY lock does not work then.
 
-### 2.4 Формат сообщения
+### 2.4 Message format
 
-Одна строка JSON на событие (NDJSON поверх TCP или текстовый кадр WebSocket):
+One JSON line per event (NDJSON over TCP or a WebSocket text frame):
 
 ```json
 {
   "v": 1,
   "type": "line",            // line | clear | roi | hello | ping
   "seq": 1842,
-  "t_frame_ns": 123456789000,   // SensorTimestamp кадра (elapsedRealtimeNanos)
-  "t_settled_ns": 123456840000, // текст устоялся
-  "t_sent_ns": 123456861000,    // отправка
+  "t_frame_ns": 123456789000,   // the frame's SensorTimestamp (elapsedRealtimeNanos)
+  "t_settled_ns": 123456840000, // the text settled
+  "t_sent_ns": 123456861000,    // sent
   "text": "Иван: Где ты был всю ночь?",
-  "speaker": "Иван",            // можно парсить и на ПК, тут — для отладки
+  "speaker": "Иван",            // can also be parsed on the PC, here — for debugging
   "lines": [{"text": "Иван: Где ты был всю ночь?", "conf": 0.97}],
   "ocr_ms": 14.2,
   "engine": "ppocrv5-eslav-ort"
 }
 ```
 
-- Разбор говорящего и выбор голоса лучше **оставить на ПК**: там уже есть pymorphy3, RapidFuzz и конфиг. С телефона приходит сырой текст и confidence.
-- Для замера задержки нужны общие часы: при подключении сделать обмен `ping/pong` и оценить смещение часов телефона относительно ПК (как в NTP, по минимальному RTT). Тогда в метриках ПК видна задержка этапа «кадр → ПК».
-- Для гибрида: `type: "roi"` с полем `img` (base64 PNG/JPEG) или бинарный кадр WebSocket с маленьким заголовком.
+- Speaker parsing and voice choice are better **left on the PC**: pymorphy3, RapidFuzz and the config are already there. Raw text and confidence come from the phone.
+- To measure latency, common clocks are needed: on connection do a `ping/pong` exchange and estimate the phone's clock offset relative to the PC (as in NTP, by minimal RTT). Then the PC metrics show the latency of the "frame → PC" stage.
+- For the hybrid: `type: "roi"` with an `img` field (base64 PNG/JPEG) or a binary WebSocket frame with a small header.
 
-### 2.5 Рекомендация по каналу
+### 2.5 Channel recommendation
 
-**WebSocket. Основной транспорт — USB через `adb reverse`, запасной — Wi-Fi с LOW_LATENCY WifiLock и фиксированным IP.**
+**WebSocket. The main transport is USB via `adb reverse`, the fallback is Wi-Fi with the LOW_LATENCY WifiLock and a fixed IP.**
 
-Почему так: телефону всё равно нужно питание 2 часа, а scrcpy уже требует ADB. Один USB-кабель к ПК (через хаб с питанием) даёт и зарядку, и задержку около 1 мс без выбросов. Код приложения одинаковый для обоих путей, меняется только адрес (`127.0.0.1` или IP ПК). Если ADB по каким-то причинам не подходит, TCP проще WebSocket лишь чуть-чуть, поэтому выбор между ними — дело вкуса. WebSocket удобнее из-за встроенного keepalive и кадров.
+Why: the phone needs power for 2 hours anyway, and scrcpy already requires ADB. One USB cable to the PC (through a powered hub) gives both charging and a latency of about 1 ms without spikes. The application code is the same for both paths, only the address changes (`127.0.0.1` or the PC's IP). If ADB does not suit for some reason, TCP is only slightly simpler than WebSocket, so the choice between them is a matter of taste. WebSocket is more convenient because of the built-in keepalive and frames.
 
 ---
 
-## 3. Сравнение задержек: три архитектуры
+## 3. Latency comparison: three architectures
 
-**Архитектуры:**
-- **A. Видео → ПК → OCR** (текущий план): scrcpy/DroidCam, H.264, OCR на ПК.
-- **B. OCR на телефоне → текст**: CameraX `ImageAnalysis` → ROI → детектор смены → PP-OCRv5 eslav на телефоне → JSON на ПК → TTS.
-- **C. Гибрид ROI**: CameraX → ROI → детектор смены на телефоне → PNG/JPEG полосы субтитров (5–30 КБ) → OCR на ПК → TTS.
+**Architectures:**
+- **A. Video → PC → OCR** (the current plan): scrcpy/DroidCam, H.264, OCR on the PC.
+- **B. OCR on the phone → text**: CameraX `ImageAnalysis` → ROI → change detector → PP-OCRv5 eslav on the phone → JSON to the PC → TTS.
+- **C. Hybrid ROI**: CameraX → ROI → change detector on the phone → a PNG/JPEG of the subtitle strip (5–30 KB) → OCR on the PC → TTS.
 
-Время отсчитывается от момента, когда субтитр появился на экране ТВ. Задержку самого ТВ не учитываем: она одинакова для всех вариантов. Камера 30 fps, если не сказано иное.
+Time is counted from the moment the subtitle appeared on the TV screen. The TV's own latency is not counted: it is the same for all variants. Camera 30 fps unless stated otherwise.
 
-| # | Этап | A: видео → ПК | B: OCR на телефоне | C: гибрид ROI | Источник |
+| # | Stage | A: video → PC | B: OCR on the phone | C: hybrid ROI | Source |
 |---|---|---|---|---|---|
-| 1 | Ожидание начала экспозиции + экспозиция | 0–33 мс | 0–33 мс | 0–33 мс | inovex, Pixel 2 ✅ |
-| 2 | Считывание сенсора + ISP → кадр в приложении | ~24 мс | ~24 мс | ~24 мс | inovex: «24 ms sensor to application» ✅ (Pixel 2; на S24 не мерили) |
-| 3 | Аппаратное кодирование H.264 | 5–20 мс (оценка) | — | — | — |
-| 4 | Передача | USB: 1–5 мс; Wi-Fi: 3–30 мс, I-кадры 50–150 КБ дают пики (оценка) | — (позже, этап 10) | — (позже, этап 10) | — |
-| 5 | Декодирование на ПК | 3–15 мс (оценка) | — | — | — |
-| 6 | Показ в окне scrcpy + захват окна (если используется захват окна) | 0–33 мс (1–2 vsync, оценка) | — | — | — |
-| 7 | Warp + ROI + маска | 2–10 мс (ПК) | 1–5 мс (только Y-плоскость, маленький ROI, оценка) | 1–5 мс (оценка) | — |
-| 8 | Детектор смены + ожидание «устоялось» (1–2 кадра) | 33–67 мс | 33–67 мс | 33–67 мс | одинаково; при 60 fps 17–33 мс |
-| 9 | OCR 1–2 строк | 10–40 мс ПК CPU (оценка из каталога: 20–80) | 5–30 мс S24 CPU (оценка; ориентир — 66 мс на 5 строк на SD855 ✅) | кодирование PNG/JPEG 1–5 мс + OCR на ПК 10–40 мс (оценка) | — |
-| 10 | Передача результата | — | JSON ~300 Б: USB ~1 мс, Wi-Fi 2–10 мс (оценка) | 5–30 КБ: USB 1–2 мс, Wi-Fi 3–15 мс (оценка) | — |
-| 11 | Разбор, голос | <5 мс | <5 мс | <5 мс | — |
-| 12 | TTS до первого звука | 150–180 мс | 150–180 мс | 150–180 мс | **замер пользователя** (Silero v5_6_ru, фраза ~4.4 с) ✅ |
-| 13 | Аудиобуфер WASAPI | 10–30 мс | 10–30 мс | 10–30 мс | оценка из каталога |
-| | **Итого (USB)** | **≈ 240–460 мс** | **≈ 225–375 мс** | **≈ 230–390 мс** | все суммы — оценки |
-| | **Итого (Wi-Fi)** | **≈ 245–490 мс + выбросы** | **≈ 225–385 мс** | **≈ 235–405 мс** | |
+| 1 | Waiting for the exposure start + exposure | 0–33 ms | 0–33 ms | 0–33 ms | inovex, Pixel 2 ✅ |
+| 2 | Sensor readout + ISP → frame in the application | ~24 ms | ~24 ms | ~24 ms | inovex: "24 ms sensor to application" ✅ (Pixel 2; not measured on the S24) |
+| 3 | Hardware H.264 encoding | 5–20 ms (estimate) | — | — | — |
+| 4 | Transfer | USB: 1–5 ms; Wi-Fi: 3–30 ms, I-frames of 50–150 KB give peaks (estimate) | — (later, stage 10) | — (later, stage 10) | — |
+| 5 | Decoding on the PC | 3–15 ms (estimate) | — | — | — |
+| 6 | Display in the scrcpy window + window capture (if window capture is used) | 0–33 ms (1–2 vsync, estimate) | — | — | — |
+| 7 | Warp + ROI + mask | 2–10 ms (PC) | 1–5 ms (Y plane only, a small ROI, estimate) | 1–5 ms (estimate) | — |
+| 8 | Change detector + waiting for "settled" (1–2 frames) | 33–67 ms | 33–67 ms | 33–67 ms | the same; at 60 fps 17–33 ms |
+| 9 | OCR of 1–2 lines | 10–40 ms PC CPU (estimate from the catalog: 20–80) | 5–30 ms S24 CPU (estimate; the reference is 66 ms for 5 lines on the SD855 ✅) | PNG/JPEG encoding 1–5 ms + OCR on the PC 10–40 ms (estimate) | — |
+| 10 | Result transfer | — | JSON ~300 B: USB ~1 ms, Wi-Fi 2–10 ms (estimate) | 5–30 KB: USB 1–2 ms, Wi-Fi 3–15 ms (estimate) | — |
+| 11 | Parsing, voice | <5 ms | <5 ms | <5 ms | — |
+| 12 | TTS to first sound | 150–180 ms | 150–180 ms | 150–180 ms | **the user's measurement** (Silero v5_6_ru, a ~4.4 s phrase) ✅ |
+| 13 | WASAPI audio buffer | 10–30 ms | 10–30 ms | 10–30 ms | estimate from the catalog |
+| | **Total (USB)** | **≈ 240–460 ms** | **≈ 225–375 ms** | **≈ 230–390 ms** | all sums are estimates |
+| | **Total (Wi-Fi)** | **≈ 245–490 ms + spikes** | **≈ 225–385 ms** | **≈ 235–405 ms** | |
 
-**Выводы из таблицы:**
+**Conclusions from the table:**
 
-1. **B и C выигрывают у A примерно 20–80 мс** (оценка): нет кодирования, декодирования, показа и захвата окна, а по Wi-Fi нет пиков от больших I-кадров. Это заметно, но не радикально: **TTS (150–180 мс) и ожидание стабилизации (33–67 мс) вместе дают больше половины бюджета** во всех трёх вариантах.
-2. **B и C почти равны.** C тратит несколько мс на кодирование и передачу картинки, зато OCR на ПК может оказаться чуть быстрее. Разница в пределах погрешности, пока нет замеров.
-3. Самые большие резервы — **не в OCR**:
-   - TTS: разбивать на первое предложение или даже на первые слова, попробовать Piper / sherpa-onnx и сравнить время до первого чанка;
-   - 60 fps на камере: экономит ~17–33 мс на стабилизации и ~8–16 мс на экспозиции;
-   - ослабить критерий «устоялось» до 1 кадра с проверкой по confidence OCR.
-4. **Где B действительно сильнее A, помимо мс:**
-   - кадр анализируется в **полном разрешении и без сжатия**: H.264 размывает края букв, а на тонком белом тексте с обводкой это бьёт по точности OCR (оценка, проверить);
-   - нет зависимости от scrcpy, захвата окна и декодера;
-   - по Wi-Fi уходят сотни байт вместо мегабит, поэтому эфир почти не влияет на задержку.
-5. **Где B проигрывает:** скорость OCR на телефоне неизвестна до замера (хотя по оценке её хватает с запасом). Отлаживать модель и постобработку на телефоне неудобнее, чем в Python. Нужно отдельное Android-приложение (Kotlin, Gradle, NDK/ORT). Нагрев телефона.
+1. **B and C beat A by about 20–80 ms** (estimate): no encoding, decoding, display and window capture, and over Wi-Fi no peaks from large I-frames. This is noticeable but not radical: **TTS (150–180 ms) and waiting for stabilization (33–67 ms) together make more than half of the budget** in all three variants.
+2. **B and C are almost equal.** C spends a few ms on encoding and sending the picture, but OCR on the PC may turn out a bit faster. The difference is within error until there are measurements.
+3. The biggest reserves are **not in OCR**:
+   - TTS: split into the first sentence or even the first words, try Piper / sherpa-onnx and compare the time to the first chunk;
+   - 60 fps on the camera: saves ~17–33 ms on stabilization and ~8–16 ms on exposure;
+   - relax the "settled" criterion to 1 frame with a check by OCR confidence.
+4. **Where B is really stronger than A, besides ms:**
+   - the frame is analyzed at **full resolution and without compression**: H.264 blurs letter edges, and on thin white text with an outline this hits OCR accuracy (estimate, to be checked);
+   - no dependence on scrcpy, window capture and a decoder;
+   - hundreds of bytes go over Wi-Fi instead of megabits, so the air hardly affects latency.
+5. **Where B loses:** the OCR speed on the phone is unknown until measured (although by estimate it is enough with margin). Debugging the model and post-processing on the phone is less convenient than in Python. A separate Android application is needed (Kotlin, Gradle, NDK/ORT). Phone heating.
 
 ---
 
-## 4. Плюсы и минусы, риски
+## 4. Pros and cons, risks
 
-| | A: видео → ПК | B: OCR на телефоне | C: гибрид ROI |
+| | A: video → PC | B: OCR on the phone | C: hybrid ROI |
 |---|---|---|---|
-| Задержка | базовая | лучше на ~20–80 мс (оценка) | почти как B |
-| Jitter по Wi-Fi | высокий (поток видео) | минимальный | низкий |
-| Качество входа для OCR | после H.264 | сырой кадр | сырой кадр, сжатие ROI контролируем (PNG без потерь) |
-| Разработка на телефоне | ноль (scrcpy) | больше всего: CameraX + ORT/ncnn + сеть | средне: CameraX + OpenCV/Kotlin + сеть |
-| Разработка на ПК | весь конвейер | только парсер, голос, TTS | OCR + парсер + TTS (уже спланировано) |
-| Отладка | удобно, видно весь кадр | сложнее | удобно: ПК видит ROI, можно сохранять для датасета |
-| Нагрев телефона | камера + кодер | камера + OCR (редко) | камера (меньше всего) |
-| Зависимость от сторонних программ | scrcpy/DroidCam | нет | нет |
+| Latency | baseline | better by ~20–80 ms (estimate) | almost like B |
+| Wi-Fi jitter | high (a video stream) | minimal | low |
+| Input quality for OCR | after H.264 | a raw frame | a raw frame, ROI compression is under our control (lossless PNG) |
+| Development on the phone | zero (scrcpy) | the most: CameraX + ORT/ncnn + network | medium: CameraX + OpenCV/Kotlin + network |
+| Development on the PC | the whole pipeline | only the parser, voice, TTS | OCR + parser + TTS (already planned) |
+| Debugging | convenient, the whole frame is visible | harder | convenient: the PC sees the ROI, it can be saved for a dataset |
+| Phone heating | camera + encoder | camera + OCR (rare) | camera (the least) |
+| Dependence on third-party programs | scrcpy/DroidCam | none | none |
 
-**Риски:**
+**Risks:**
 
-1. **Модель eslav в Android-SDK PaddleOCR** может не завестись без правок (формат `inference.yml`, нормализация, CTC с пробелом в словаре) ⚠️. Если так, есть план Б: ncnn-форк MistAsh с уже встроенной cyrillic-моделью.
-2. **Калибровка на телефоне:** 4 угла ТВ и ROI нужно задать на экране телефона или прислать кадр на ПК, разметить там и вернуть гомографию в телефон. Второй способ проще и позволяет оставить UI калибровки на ПК (OpenCV).
-3. **Автоэкспозиция и фокус:** при смене сцены в фильме яркость кадра скачет, и маска «белого текста» может мигать. На телефоне можно **зафиксировать экспозицию, фокус и баланс белого** (CameraX `Camera2Interop` / `CaptureRequestOptions`: `CONTROL_AE_LOCK`, `CONTROL_AF_MODE_OFF` + `LENS_FOCUS_DISTANCE`). Это плюс B и C: через scrcpy такого контроля нет ⚠️ (в scrcpy есть только базовые параметры камеры).
-4. **Нагрев за 2 часа**, особенно у Exynos-версии ⚠️. Нужно проверить заранее (см. раздел 7).
-5. **Muар и rolling shutter** при съёмке ТВ одинаково мешают во всех архитектурах. Помогают выдержка, кратная частоте обновления ТВ, и лёгкое размытие.
-6. Samsung может «усыпить» приложение, если экран погаснет. Для этого и нужны Activity с `keepScreenOn` и исключение из оптимизации батареи.
+1. **The eslav model in the PaddleOCR Android SDK** may not start without edits (the `inference.yml` format, normalization, CTC with a space in the dictionary) ⚠️. If so, plan B: the MistAsh ncnn fork with the cyrillic model already built in.
+2. **Calibration on the phone:** the 4 TV corners and the ROI must be set on the phone screen or a frame must be sent to the PC, marked up there and the homography returned to the phone. The second way is simpler and lets us keep the calibration UI on the PC (OpenCV).
+3. **Auto exposure and focus:** when the scene in the film changes, the frame brightness jumps, and the "white text" mask may flicker. On the phone one can **fix exposure, focus and white balance** (CameraX `Camera2Interop` / `CaptureRequestOptions`: `CONTROL_AE_LOCK`, `CONTROL_AF_MODE_OFF` + `LENS_FOCUS_DISTANCE`). This is a plus of B and C: through scrcpy there is no such control ⚠️ (scrcpy has only basic camera parameters).
+4. **Heating over 2 hours**, especially on the Exynos version ⚠️. To be checked in advance (see section 7).
+5. **Moiré and rolling shutter** when filming a TV hinder equally in all architectures. A shutter speed that is a multiple of the TV refresh rate and a light blur help.
+6. Samsung may "put the application to sleep" if the screen goes out. This is why an Activity with `keepScreenOn` and an exclusion from battery optimization are needed.
 
 ---
 
-## 5. Подход к разработке
+## 5. Development approach
 
-### 5.1 Стек приложения
+### 5.1 Application stack
 
-| Вариант | Оценка |
+| Option | Assessment |
 |---|---|
-| **Kotlin + CameraX + ONNX Runtime Android (или ncnn через JNI)** | **Рекомендую.** Официальный путь Google для камеры. Есть Kotlin-SDK PaddleOCR на ORT. OkHttp для WebSocket. Прямой доступ к Camera2-параметрам (фиксация экспозиции и фокуса), `ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST` ✅ ([CameraX analyze](https://developer.android.com/media/camera/camerax/analyze)). |
-| Flutter (`camera` + `flutter_paddle_ocr` и т.п.) | Поток кадров идёт через platform channel. Тонкой настройки Camera2 нет, или она через плагины. Ради одного экрана без UI смысла нет. |
-| React Native (VisionCamera + frame processors) | Frame processors быстрые (JSI), но OCR всё равно нужно писать нативно. Лишний слой. |
-| Python на Android (Chaquopy, Kivy, BeeWare) | Chaquopy 17.2 (10.2026) даёт `numpy` и `opencv-python`, но **`onnxruntime` в его репозитории нет** ✅ (проверено по индексу chaquo.com). Камеру всё равно придётся брать из Kotlin. Годится только для порта Python-логики детектора смены, а это несколько десятков строк. Не рекомендую. |
+| **Kotlin + CameraX + ONNX Runtime Android (or ncnn via JNI)** | **Recommended.** Google's official path for the camera. There is a Kotlin PaddleOCR SDK on ORT. OkHttp for WebSocket. Direct access to Camera2 parameters (fixing exposure and focus), `ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST` ✅ ([CameraX analyze](https://developer.android.com/media/camera/camerax/analyze)). |
+| Flutter (`camera` + `flutter_paddle_ocr` etc.) | The frame stream goes through a platform channel. There is no fine Camera2 tuning, or it is through plugins. There is no point for one screen without UI. |
+| React Native (VisionCamera + frame processors) | Frame processors are fast (JSI), but OCR still has to be written natively. An extra layer. |
+| Python on Android (Chaquopy, Kivy, BeeWare) | Chaquopy 17.2 (10.2026) gives `numpy` and `opencv-python`, but **there is no `onnxruntime` in its repository** ✅ (checked against the chaquo.com index). The camera would still have to be taken from Kotlin. Suitable only for porting the Python logic of the change detector, which is a few dozen lines. Not recommended. |
 
-### 5.2 Что можно взять за основу
+### 5.2 What can be taken as a basis
 
-- [PaddleOCR `deploy/ppocr-android`](https://github.com/PaddlePaddle/PaddleOCR/tree/main/deploy/ppocr-android): SDK-модуль `ppocr-sdk` (ORT + OpenCV, Kotlin, Apache-2.0) и бенчмарк `run_benchmark.sh`. **Брать SDK и подключать к своему CameraX-коду.**
-- [nihui/ncnn-android-ppocrv5](https://github.com/nihui/ncnn-android-ppocrv5) и [MistAsh/ncnn-android-ppocrv5-ru-fuzzy](https://github.com/MistAsh/ncnn-android-ppocrv5-ru-fuzzy): живая камера + PP-OCRv5 + cyrillic. Быстро проверить «вообще работает ли» на своём ТВ: поставить APK nihui, а для кириллицы собрать форк MistAsh.
-- [iFleey/PPOCRv5-Android](https://github.com/iFleey/PPOCRv5-Android): образец «CameraX `ImageAnalysis` → JNI → OCR» на Compose.
-- [android/camera-samples](https://github.com/android/camera-samples): официальные примеры CameraX.
+- [PaddleOCR `deploy/ppocr-android`](https://github.com/PaddlePaddle/PaddleOCR/tree/main/deploy/ppocr-android): the SDK module `ppocr-sdk` (ORT + OpenCV, Kotlin, Apache-2.0) and the benchmark `run_benchmark.sh`. **Take the SDK and connect it to our own CameraX code.**
+- [nihui/ncnn-android-ppocrv5](https://github.com/nihui/ncnn-android-ppocrv5) and [MistAsh/ncnn-android-ppocrv5-ru-fuzzy](https://github.com/MistAsh/ncnn-android-ppocrv5-ru-fuzzy): live camera + PP-OCRv5 + cyrillic. To quickly check "does it work at all" on your TV: install nihui's APK, and for Cyrillic build the MistAsh fork.
+- [iFleey/PPOCRv5-Android](https://github.com/iFleey/PPOCRv5-Android): a sample of "CameraX `ImageAnalysis` → JNI → OCR" on Compose.
+- [android/camera-samples](https://github.com/android/camera-samples): the official CameraX samples.
 
-### 5.3 Объём работы (оценка)
+### 5.3 Amount of work (estimate)
 
-- Гибрид C (CameraX + ROI + детектор смены + WebSocket, без OCR): 1–2 вечера для человека, знакомого с Android, или 3–5 вечеров при первом знакомстве с Kotlin и CameraX (оценка).
-- Добавить OCR (B) поверх C: ещё 1–3 вечера. Основной риск — подстановка eslav в SDK.
-
----
-
-## 6. Рекомендация и план PoC для телефонной части
-
-**Рекомендация:** перенести на телефон захват, ROI и детектор смены и **сначала сделать гибрид C**. Он даёт почти весь выигрыш по задержке и стабильности, а OCR остаётся в уже спланированном Python-конвейере. **Затем добавить на телефоне OCR (B) как режим** и по метрикам решить, что оставить. Протокол с самого начала поддерживает оба типа сообщений (`roi` и `line`), поэтому ПК может даже сравнивать текст телефона со своим.
-
-### Шаги PoC
-
-0. **Быстрая разведка (полчаса):** поставить APK [nihui/ncnn-android-ppocrv5](https://github.com/nihui/ncnn-android-ppocrv5/releases/latest), навести на ТВ с субтитрами и посмотреть fps и время на кадр. Собрать форк MistAsh и проверить кириллицу на реальном субтитре. Выяснить SoC: `adb shell getprop ro.soc.model`.
-1. **Каркас приложения:** Kotlin, minSdk 29, одна Activity: `keepScreenOn`, превью, CameraX `Preview` + `ImageAnalysis` (1920×1080 или 1280×720, `STRATEGY_KEEP_ONLY_LATEST`, YUV_420_888). Попробовать 60 fps через `Camera2Interop` (`CONTROL_AE_TARGET_FPS_RANGE`).
-2. **Фиксация камеры:** кнопка «Lock». Она выставляет AE/AF lock (или ручной фокус по расстоянию) и AWB lock, чтобы яркость текста не плавала.
-3. **Канал:** OkHttp WebSocket-клиент. Адрес `ws://127.0.0.1:8765` (после `adb reverse tcp:8765 tcp:8765`) или `ws://<IP ПК>:8765`. Автопереподключение, `ping/pong` и оценка смещения часов. На ПК — `websockets`-сервер, который пока просто печатает сообщения и задержки.
-4. **Калибровка:** по команде с ПК телефон шлёт один полный кадр (JPEG). На ПК уже есть окно калибровки (OpenCV): 4 угла + ROI. ПК возвращает гомографию и ROI, телефон сохраняет их в `SharedPreferences`.
-5. **ROI + маска + детектор смены на телефоне:** взять Y-плоскость, сделать `warpPerspective` только для ROI (OpenCV Android или opencv-mobile), порог по яркости, XOR-доля и dHash. Состояния EMPTY → CHANGING → SETTLED — это прямой порт `change_detector` из architecture.md. Время каждого этапа писать в лог.
-6. **Режим C:** при SETTLED отправлять PNG ROI (в градациях серого, ~5–30 КБ) с метками времени. На ПК — RapidOCR eslav → парсер → Silero. **Замер glass-to-glass** секундомером на ТВ (как в `tools/glass_to_glass`) и сравнение с scrcpy.
-7. **Режим B:** подключить `ppocr-sdk` (или только его rec-часть) с моделью `eslav_PP-OCRv5_mobile_rec_onnx`. Детектор выключен, строки режутся по горизонтальной проекции маски. Сравнить CPU EP (4 потока) и XNNPACK EP. Отправлять `type: "line"` с `ocr_ms` и `conf`.
-8. **Двухчасовой прогон:** фильм целиком. Логировать `ThermalStatus`/`getThermalHeadroom`, температуру батареи (`BatteryManager.EXTRA_TEMPERATURE`), уровень заряда, p50/p95 задержек и число пропущенных или повторённых реплик.
-9. **Решение:** если в B время `ocr_ms` p95 ≤ OCR на ПК и точность не хуже, основным режимом станет B, а C останется для отладки и сбора датасета. Если нет, основным будет C.
+- Hybrid C (CameraX + ROI + change detector + WebSocket, without OCR): 1–2 evenings for a person familiar with Android, or 3–5 evenings on a first acquaintance with Kotlin and CameraX (estimate).
+- Adding OCR (B) on top of C: another 1–3 evenings. The main risk is substituting eslav into the SDK.
 
 ---
 
-## 7. Что нужно проверить вручную
+## 6. Recommendation and a PoC plan for the phone part
 
-1. **Какой SoC в вашем S24** (`getprop ro.soc.model`): Exynos 2400 или SM8650. От этого зависят GPU-эксперименты и нагрев.
-2. **Скорость PP-OCRv5 eslav rec на S24** (ORT CPU, ORT XNNPACK, ncnn CPU/Vulkan) на реальных строках субтитров. Публичных замеров для S24 нет. Единственный ориентир — 66 мс на 5 строк на SD855 из документации PaddleOCR.
-3. **Работает ли eslav в официальном `ppocr-sdk`** без правок (чтение словаря из `inference.yml`, пробел в словаре, нормализация).
-4. **Точность:** OCR сырого кадра на телефоне против кадра после H.264 на ПК, на одних и тех же субтитрах. Это главный, кроме мс, аргумент за B и C.
-5. **Glass-to-glass по трём архитектурам**, одной методикой (секундомер на ТВ + метка в логе ПК при первом звуке или при получении текста).
-6. **60 fps на CameraX** для S24 в `ImageAnalysis` при 1080p: поддерживается ли вместе с `Preview`.
-7. **Фиксация экспозиции, фокуса и баланса белого** через `Camera2Interop` на Samsung: работает ли и не сбрасывается ли.
-8. **WifiLock LOW_LATENCY на S24:** ping с ПК на телефон с локом и без, как в методике AOSP (`adb shell cmd wifi force-low-latency-mode enabled`). Есть ли у Samsung поддержка в драйвере (может быть выключена флагом `SET_LATENCY_MODE`).
-9. **`adb reverse` 2 часа подряд:** стабильность соединения, не отключает ли Samsung отладку по USB и хватает ли питания от порта или хаба.
-10. **Нагрев за 2 часа** при 30 и 60 fps, с зарядкой и без, Exynos или Snapdragon. Работает ли «Pause USB PD» для своего приложения, если добавить его в Game Launcher.
-11. **Расхождение точности eslav** (81.6% на странице мультиязычных моделей против 85.8% в release notes): какую цифру считать верной. На выбор это не влияет, но в каталоге стоит уточнить.
-12. **Галочка «не проверено»** у Exynos AI LiteCore, Xclipse 940 + LiteRT GPU / ncnn Vulkan и Galaxy AI API: для PoC не нужны, но если CPU не хватит, проверять придётся с них.
+**Recommendation:** move capture, the ROI and the change detector to the phone and **make the hybrid C first**. It gives almost the whole gain in latency and stability, while OCR stays in the already planned Python pipeline. **Then add OCR (B) on the phone as a mode** and decide by metrics what to keep. The protocol supports both message types (`roi` and `line`) from the start, so the PC can even compare the phone's text with its own.
+
+### PoC steps
+
+0. **Quick reconnaissance (half an hour):** install the APK from [nihui/ncnn-android-ppocrv5](https://github.com/nihui/ncnn-android-ppocrv5/releases/latest), point it at a TV with subtitles and look at the fps and time per frame. Build the MistAsh fork and check Cyrillic on a real subtitle. Find out the SoC: `adb shell getprop ro.soc.model`.
+1. **Application skeleton:** Kotlin, minSdk 29, one Activity: `keepScreenOn`, a preview, CameraX `Preview` + `ImageAnalysis` (1920×1080 or 1280×720, `STRATEGY_KEEP_ONLY_LATEST`, YUV_420_888). Try 60 fps via `Camera2Interop` (`CONTROL_AE_TARGET_FPS_RANGE`).
+2. **Camera locking:** a "Lock" button. It sets the AE/AF lock (or manual focus by distance) and the AWB lock so that the text brightness does not drift.
+3. **Channel:** an OkHttp WebSocket client. Address `ws://127.0.0.1:8765` (after `adb reverse tcp:8765 tcp:8765`) or `ws://<PC IP>:8765`. Auto-reconnect, `ping/pong` and clock offset estimation. On the PC — a `websockets` server that for now just prints messages and latencies.
+4. **Calibration:** on a command from the PC the phone sends one full frame (JPEG). The PC already has a calibration window (OpenCV): 4 corners + ROI. The PC returns the homography and the ROI, the phone saves them in `SharedPreferences`.
+5. **ROI + mask + change detector on the phone:** take the Y plane, do `warpPerspective` only for the ROI (OpenCV Android or opencv-mobile), a brightness threshold, an XOR fraction and a dHash. The states EMPTY → CHANGING → SETTLED are a direct port of `change_detector` from architecture.md. Log the time of each stage.
+6. **Mode C:** on SETTLED send a PNG of the ROI (grayscale, ~5–30 KB) with timestamps. On the PC — RapidOCR eslav → parser → Silero. **Glass-to-glass measurement** with a stopwatch on the TV (as in `tools/glass_to_glass`) and comparison with scrcpy.
+7. **Mode B:** connect `ppocr-sdk` (or only its rec part) with the model `eslav_PP-OCRv5_mobile_rec_onnx`. The detector is off, lines are cut by the horizontal projection of the mask. Compare the CPU EP (4 threads) and the XNNPACK EP. Send `type: "line"` with `ocr_ms` and `conf`.
+8. **A two-hour run:** a whole film. Log `ThermalStatus`/`getThermalHeadroom`, battery temperature (`BatteryManager.EXTRA_TEMPERATURE`), charge level, p50/p95 of latencies and the number of missed or repeated utterances.
+9. **Decision:** if in B the `ocr_ms` p95 ≤ OCR on the PC and the accuracy is no worse, B becomes the main mode, and C stays for debugging and dataset collection. If not, C will be the main one.
 
 ---
 
-## Источники
+## 7. What to check by hand
 
-- ML Kit Text Recognition v2, языки: https://developers.google.com/ml-kit/vision/text-recognition/v2/languages
-- ML Kit GenAI (устройства, ограничения): https://developers.google.com/ml-kit/genai ; Prompt API: https://developers.google.com/ml-kit/genai/prompt/android ; Image Description: https://developers.google.com/ml-kit/genai/image-description/android ; скорость Gemini Nano: https://android-developers.googleblog.com/2025/08/the-latest-gemini-nano-with-on-device-ml-kit-genai-apis.html
+1. **Which SoC your S24 has** (`getprop ro.soc.model`): Exynos 2400 or SM8650. GPU experiments and heating depend on it.
+2. **The speed of PP-OCRv5 eslav rec on the S24** (ORT CPU, ORT XNNPACK, ncnn CPU/Vulkan) on real subtitle lines. There are no public measurements for the S24. The only reference is 66 ms for 5 lines on the SD855 from the PaddleOCR documentation.
+3. **Does eslav work in the official `ppocr-sdk`** without edits (reading the dictionary from `inference.yml`, the space in the dictionary, normalization).
+4. **Accuracy:** OCR of a raw frame on the phone versus a frame after H.264 on the PC, on the same subtitles. This is the main argument for B and C besides ms.
+5. **Glass-to-glass for the three architectures**, one methodology (a stopwatch on the TV + a mark in the PC log at the first sound or on receiving the text).
+6. **60 fps in CameraX** for the S24 in `ImageAnalysis` at 1080p: is it supported together with `Preview`.
+7. **Fixing exposure, focus and white balance** via `Camera2Interop` on Samsung: does it work and is it not reset.
+8. **LOW_LATENCY WifiLock on the S24:** ping from the PC to the phone with and without the lock, as in the AOSP methodology (`adb shell cmd wifi force-low-latency-mode enabled`). Does Samsung support it in the driver (it may be turned off by the `SET_LATENCY_MODE` flag).
+9. **`adb reverse` for 2 hours in a row:** connection stability, does Samsung not turn off USB debugging and is the power from the port or hub enough.
+10. **Heating over 2 hours** at 30 and 60 fps, with and without charging, Exynos or Snapdragon. Does "Pause USB PD" work for our own application if it is added to Game Launcher.
+11. **The eslav accuracy discrepancy** (81.6% on the multilingual models page versus 85.8% in the release notes): which figure to consider correct. It does not affect the choice, but the catalog should be clarified.
+12. **The "not checked" flag** on Exynos AI LiteCore, Xclipse 940 + LiteRT GPU / ncnn Vulkan and the Galaxy AI API: not needed for the PoC, but if the CPU is not enough, we would have to check them first.
+
+---
+
+## Sources
+
+- ML Kit Text Recognition v2, languages: https://developers.google.com/ml-kit/vision/text-recognition/v2/languages
+- ML Kit GenAI (devices, limitations): https://developers.google.com/ml-kit/genai ; Prompt API: https://developers.google.com/ml-kit/genai/prompt/android ; Image Description: https://developers.google.com/ml-kit/genai/image-description/android ; Gemini Nano speed: https://android-developers.googleblog.com/2025/08/the-latest-gemini-nano-with-on-device-ml-kit-genai-apis.html
 - PaddleOCR Android (ORT): https://www.paddleocr.ai/v3.7.0/en/version3.x/inference_deployment/cross_platform/android_deployment.html , https://github.com/PaddlePaddle/PaddleOCR/tree/main/deploy/ppocr-android
 - PaddleOCR Paddle Lite on-device: https://www.paddleocr.ai/v3.3.1/en/version3.x/deployment/on_device_deployment.html
-- PP-OCRv5 мультиязычные модели: https://www.paddleocr.ai/main/en/version3.x/algorithm/PP-OCRv5/PP-OCRv5_multi_languages.html ; ONNX eslav: https://huggingface.co/PaddlePaddle/eslav_PP-OCRv5_mobile_rec_onnx
-- ncnn-демо: https://github.com/nihui/ncnn-android-ppocrv5 , https://github.com/MistAsh/ncnn-android-ppocrv5-ru-fuzzy ; LiteRT-демо: https://github.com/iFleey/PPOCRv5-Android
+- PP-OCRv5 multilingual models: https://www.paddleocr.ai/main/en/version3.x/algorithm/PP-OCRv5/PP-OCRv5_multi_languages.html ; ONNX eslav: https://huggingface.co/PaddlePaddle/eslav_PP-OCRv5_mobile_rec_onnx
+- ncnn demos: https://github.com/nihui/ncnn-android-ppocrv5 , https://github.com/MistAsh/ncnn-android-ppocrv5-ru-fuzzy ; LiteRT demo: https://github.com/iFleey/PPOCRv5-Android
 - RapidOcrAndroidOnnx: https://github.com/RapidAI/RapidOcrAndroidOnnx ; Tesseract4Android: https://github.com/adaptech-cz/Tesseract4Android ; paddleocr4android: https://github.com/equationl/paddleocr4android
 - ONNX Runtime: XNNPACK EP https://onnxruntime.ai/docs/execution-providers/Xnnpack-ExecutionProvider.html , QNN EP https://onnxruntime.ai/docs/execution-providers/QNN-ExecutionProvider.html , NNAPI EP https://onnxruntime.ai/docs/execution-providers/NNAPI-ExecutionProvider.html ; NNAPI deprecated: https://developer.android.com/ndk/guides/neuralnetworks/migration-guide
 - LiteRT NPU: https://developers.google.com/edge/litert/next/npu ; https://developers.googleblog.com/litert-the-universal-framework-for-on-device-ai/
-- S24 SoC по регионам: https://www.androidauthority.com/samsung-galaxy-s24-snapdragon-vs-exynos-countries-3402659/ , https://www.gsmarena.com/samsung_galaxy_s24_and_s24_exynos_snapdragon_split_confirmed-news-61246.php ; Xclipse 940: https://wccftech.com/exynos-xclipse-940-slower-than-the-snapdragon-8-gen-3-adreno-750-in-opencl-vulkan-tests/
+- S24 SoC by region: https://www.androidauthority.com/samsung-galaxy-s24-snapdragon-vs-exynos-countries-3402659/ , https://www.gsmarena.com/samsung_galaxy_s24_and_s24_exynos_snapdragon_split_confirmed-news-61246.php ; Xclipse 940: https://wccftech.com/exynos-xclipse-940-slower-than-the-snapdragon-8-gen-3-adreno-750-in-opencl-vulkan-tests/
 - CameraX ImageAnalysis: https://developer.android.com/media/camera/camerax/analyze
 - Foreground service types: https://developer.android.com/develop/background-work/services/fgs/service-types
 - WifiLock low latency: https://developer.android.com/reference/android/net/wifi/WifiManager#WIFI_MODE_FULL_LOW_LATENCY , https://source.android.com/docs/core/connect/wifi-low-latency
-- Задержка камеры Android (glass-to-glass): https://www.inovex.de/de/?p=49907
-- Samsung Pause USB PD: https://www.samsung.com/uk/support/apps-services/pause-usb-pd-power-delivery-charging-when-gaming-feature-on-your-galaxy-device ; жалобы на нагрев: https://eu.community.samsung.com/t5/galaxy-s24-series/samsung-s24-ultra-overheating-and-draining-battery-while-using/td-p/9278852
-- Chaquopy: https://chaquo.com/chaquopy/ (индекс пакетов https://chaquo.com/pypi-13.1/)
+- Android camera latency (glass-to-glass): https://www.inovex.de/de/?p=49907
+- Samsung Pause USB PD: https://www.samsung.com/uk/support/apps-services/pause-usb-pd-power-delivery-charging-when-gaming-feature-on-your-galaxy-device ; heating complaints: https://eu.community.samsung.com/t5/galaxy-s24-series/samsung-s24-ultra-overheating-and-draining-battery-while-using/td-p/9278852
+- Chaquopy: https://chaquo.com/chaquopy/ (package index https://chaquo.com/pypi-13.1/)

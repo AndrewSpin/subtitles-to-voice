@@ -1,37 +1,37 @@
-# Архитектура sub-reader
+# sub-reader architecture
 
-Видео с PlayStation приходит на Windows-ПК через HDMI-карту захвата (запасные источники — камера телефона, видеофайл). ПК находит строки субтитров, распознаёт текст, определяет говорящего по шаблону (по умолчанию `Имя: текст`) и озвучивает реплику голосом нужного пола или персонажа.
+Video from a PlayStation reaches a Windows PC through an HDMI capture card (fallback sources — a phone camera, a video file). The PC finds the subtitle lines, recognizes the text, determines the speaker by a template (by default `Name: text`) and speaks the utterance with a voice of the right gender or character.
 
-**Главный критерий — минимальная задержка** от появления субтитра до начала речи. Платформа: нативный Windows, Python 3.12 (WSL2 — только разработка и экспериментальные серверы). Телефон — только камера, распознавание на нём отклонено ([архив](archive/on-device-ocr-study.md)).
+**The main criterion is minimal latency** from the moment a subtitle appears to the start of speech. Platform: native Windows, Python 3.12 (WSL2 — development and experimental servers only). The phone is only a camera, recognition on it was rejected ([archive](archive/on-device-ocr-study.md)).
 
-## Поток данных
+## Data flow
 
 ```
-источник кадров ─▶ vision ─────────────▶ text ──────────────▶ speech ──────▶ колонки
-(capture / ipcam /   детектор строк →     чистка, говорящий,   очередь → голос →
- camera / файл)      смена → OCR          Utterance             Qwen | Silero → плеер
-        └──────────────────────  app: сборка, окно --show, метрики задержек  ──────────────┘
+frame source ───▶ vision ─────────────▶ text ──────────────▶ speech ──────▶ speakers
+(capture / ipcam /  line detector →    cleanup, speaker,    queue → voice →
+ camera / file)     change → OCR       Utterance            Qwen | Silero → player
+        └──────────────────────  app: assembly, --show window, latency metrics  ──────────────┘
 ```
 
-Потоки: приём кадров (хранит только последний кадр, лишние пропускаются), основной цикл (зрение и текст), очередь озвучки (синтез), аудио-callback плеера. Модели OCR и TTS загружаются и прогреваются до первого кадра.
+Threads: frame reception (keeps only the last frame, extras are skipped), the main loop (vision and text), the speech queue (synthesis), the player's audio callback. The OCR and TTS models are loaded and warmed up before the first frame.
 
-## Пакеты `subreader/`
+## `subreader/` packages
 
-| Пакет | Назначение |
+| Package | Purpose |
 |---|---|
-| `vision/` | Кадры → сырой текст. Источники: `capture.py` (карта, DirectShow), `ipcam.py`, `camera.py` (scrcpy), `source.py` (файл); общая база `latest.py` и распаковка области `jpeg.py`. `detect.py` — строки (RapidOCR), `change.py` — смена субтитра, `ocr.py`/`winocr.py` — распознавание, `reader.py` — всё вместе, `roi.py` — область поиска. `box.py` — рамка |
-| `text/` | Сырой текст → `Utterance`: `cleanup.py`, `speaker.py`, `processor.py` |
-| `speech/` | Озвучка. `engine.py` — очередь и политика темпа, `router.py` — выбор движка, `player.py` — звук. Qwen: `qwen.py` (клиент) + `qwen_config.py`, `qwen_server.py`, `voicepacks.py`, `splitting.py`, `headstart.py`, `voicenames.py`; `tempo.py` — темп без смены высоты; `silero.py` — запасной движок; `passthrough.py` — звук игры с карты. Контракт — `contract.py`, подробности — [speech-module.md](speech-module.md) |
-| `app/` | Точка входа `python -m subreader.app`: `__main__.py` (сборка и цикл), `metrics.py` (учёт задержек и сводка), `keepawake.py` (запрет сна), `config.py` |
-| `voicelab/`, `qwenlab/` | Локальные веб-страницы: персонажи и голоса; песочница Qwen. Защита от чужих сайтов — `localguard.py` |
-| `yamlcfg.py` | Чтение секций `config.yaml` для новых конфигов |
+| `vision/` | Frames → raw text. Sources: `capture.py` (the card, DirectShow), `ipcam.py`, `camera.py` (scrcpy), `source.py` (a file); the common base `latest.py` and region decoding `jpeg.py`. `detect.py` — lines (RapidOCR), `change.py` — subtitle change, `ocr.py`/`winocr.py` — recognition, `reader.py` — everything together, `roi.py` — the search region. `box.py` — the box |
+| `text/` | Raw text → `Utterance`: `cleanup.py`, `speaker.py`, `processor.py` |
+| `speech/` | Speech. `engine.py` — the queue and tempo policy, `router.py` — engine choice, `player.py` — sound. Qwen: `qwen.py` (client) + `qwen_config.py`, `qwen_server.py`, `voicepacks.py`, `splitting.py`, `headstart.py`, `voicenames.py`; `tempo.py` — tempo without pitch change; `silero.py` — the fallback engine; `passthrough.py` — game audio from the card. The contract is `contract.py`, details — [speech-module.md](speech-module.md) |
+| `app/` | The entry point `python -m subreader.app`: `__main__.py` (assembly and loop), `metrics.py` (latency accounting and summary), `keepawake.py` (sleep prevention), `config.py` |
+| `voicelab/`, `qwenlab/` | Local web pages: characters and voices; the Qwen sandbox. Protection from foreign sites — `localguard.py` |
+| `yamlcfg.py` | Reading `config.yaml` sections for the newer configs |
 
-## Конфигурация
+## Configuration
 
-Один `config.yaml` с секциями по пакетам (`capture`, `camera`, `ipcam`, `game_audio`, `vision`, `text`, `speech`, `app`, `voicelab`, `qwenlab`); каждая секция читается dataclass-классом `*Config.from_yaml` с теми же значениями по умолчанию, поэтому все секции необязательны. Персонажи — `characters.yaml`. Область поиска субтитров в конфиге не хранится.
+A single `config.yaml` with sections by package (`capture`, `camera`, `ipcam`, `game_audio`, `vision`, `text`, `speech`, `app`, `voicelab`, `qwenlab`); each section is read by a dataclass `*Config.from_yaml` with the same defaults, so all sections are optional. Characters — `characters.yaml`. The subtitle search region is not stored in the config.
 
-## Инструменты и документы
+## Tools and documents
 
-- `tools/` — рабочие скрипты замеров и сборки голосовых пакетов (см. CLAUDE.md).
-- [qwen-tts-plan.md](qwen-tts-plan.md), [speech-module.md](speech-module.md), [live-runs.md](live-runs.md) — озвучка и живые прогоны.
-- [archive/](archive/) — устаревшие исследования: каталог инструментов, OCR на телефоне, план зрения на цветных плашках. История выбора TTS (XTTS-v2 сравнивали и удалили) — в git, прежний §2.10 этого файла.
+- `tools/` — working scripts for measurements and for building voice packs (see CLAUDE.md).
+- [qwen-tts-plan.md](qwen-tts-plan.md), [speech-module.md](speech-module.md), [live-runs.md](live-runs.md) — speech and live runs.
+- [archive/](archive/) — outdated research: the tool catalog, OCR on the phone, the vision plan based on colored plates. The history of the TTS choice (XTTS-v2 was compared and removed) is in git, the former §2.10 of this file.

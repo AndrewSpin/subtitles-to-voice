@@ -1,130 +1,129 @@
-# sub-reader — озвучка субтитров игры
+# sub-reader — reading game subtitles aloud
 
-Программа для дома: видео с PlayStation приходит на Windows-ПК через HDMI-карту захвата. ПК находит и распознаёт субтитры (OCR) и читает реплики вслух. Голос выбирается по имени говорящего из строки вида `Имя: текст`: у главных персонажей свои голоса, у остальных мужской или женский по полу. Главное — **минимальная задержка** от появления субтитра до звука. Внешний вид не важен.
+A home program: video from a PlayStation reaches a Windows PC through an HDMI capture card. The PC finds and recognizes the subtitles (OCR) and reads the lines aloud. The voice is chosen by the speaker's name from a line of the form `Name: text`: the main characters have their own voices, the rest get a male or female voice by gender. The main goal is **minimal latency** from the moment a subtitle appears to the sound. Looks do not matter.
 
-Субтитры — только на русском.
+Russian is the supported subtitle language. The language is currently tied in several places, so supporting another one needs code changes: the OCR language (`vision.ocr_lang`), the RapidOCR eslav model, the OCR cleanup rules for Cyrillic, the speaker and sentence regexes, number-to-words conversion and the gender dictionary (pymorphy3), Silero `v5_6_ru`, and Qwen `-l ru`.
 
 ```
-PS5 ──HDMI──► разветвитель ──► телевизор
-                   └─────────► карта захвата ──USB──► ПК: поиск строк → OCR → разбор «Имя: текст» → синтез речи → колонки
+PS5 ──HDMI──► splitter ──► TV
+                 └───────► capture card ──USB──► PC: line search → OCR → "Name: text" parsing → speech synthesis → speakers
 ```
 
-## На чём проверялось
+## What it was tested on
 
 | | |
 |---|---|
-| Ноутбук | ASUS ROG Strix G512LI |
-| Процессор | Intel Core i7-10750H (6 ядер / 12 потоков) |
-| Видеокарта | NVIDIA GeForce GTX 1650 Ti, 4 ГБ видеопамяти (Turing: без bf16) |
-| ОЗУ | 16 ГБ |
-| ОС | Windows 11 Home (сборка 26300) |
-| Python | 3.11.9 (Windows, отдельное окружение) |
-| Карта захвата | USB, чип MacroSilicon MS2109 («USB Video», VID 345F PID 2109), MJPEG 1920×1080 при 60 кадр/с |
-| Разветвитель HDMI | Ezcoo EZ-SP12H21: PS5 → IN, OUT1 → телевизор, OUT2 → карта; переключатель SCALER = ON (4K → 1080p) |
-| Приставка | PlayStation 5, **HDCP выключен** (иначе карта получает чёрные кадры) |
-| Запасные источники | телефон Samsung S24: приложение IP Webcam по Wi-Fi или scrcpy по USB |
+| CPU | Intel Core i7-10750H (6 cores / 12 threads) |
+| GPU | NVIDIA GeForce GTX 1650 Ti, 4 GB VRAM (Turing: no bf16) |
+| RAM | 16 GB |
+| OS | Windows 11 Home (build 26300) |
+| Python | 3.11.9 (Windows, a separate environment) |
+| Capture card | USB, MacroSilicon MS2109 chip ("USB Video", VID 345F PID 2109), MJPEG 1920×1080 at 60 fps |
+| HDMI splitter | Ezcoo EZ-SP12H21: PS5 → IN, OUT1 → TV, OUT2 → card; SCALER switch = ON (4K → 1080p) |
+| Console | PlayStation 5, **HDCP off** (otherwise the card gets black frames) |
+| Fallback sources | Android phone: the IP Webcam app over Wi-Fi or scrcpy over USB |
 
-## Требования
+## Requirements
 
-**Железо**
+**Hardware**
 - Windows 10/11, x64.
-- Видеокарта NVIDIA с CUDA и не меньше 4 ГБ видеопамяти. На ней работает основной голос, Qwen3-TTS 1.7B: при синтезе занято ~3,9 ГБ. Без видеокарты остаётся только Silero на процессоре (`speech.engine: silero`).
-- Карта захвата HDMI → USB с MJPEG 1080p. Если её нет, подойдёт телефон с IP Webcam.
+- An NVIDIA GPU with CUDA and at least 4 GB of VRAM. The main voice, Qwen3-TTS 1.7B, runs on it: about 3.9 GB is used during synthesis. Without a GPU only Silero on the CPU remains (`speech.engine: silero`).
+- An HDMI → USB capture card with MJPEG 1080p. If you do not have one, a phone with IP Webcam will do.
 
-**Программы и файлы.** Все пути, кроме кэша моделей, — внутри `%LOCALAPPDATA%\sub-reader\`.
+**Software and files.** All paths, except the model cache, are inside `%LOCALAPPDATA%\sub-reader\`.
 
-| Что | Где | Зачем |
+| What | Where | What for |
 |---|---|---|
-| Python 3.11+ в окружении `venv` | `venv\` | сама программа (пути к окружению прописаны в `*.bat` и `run_tests.sh`) |
-| [CrispASR](https://github.com/CrispStrobe/CrispASR) v0.8.59, сборка `crispasr-windows-x86_64-cuda126` | `crispasr\` | сервер Qwen3-TTS на видеокарте. Модель `qwen3-tts-1.7b-base` (q8_0, ~1,9 ГБ) он скачивает сам в `%USERPROFILE%\.cache\crispasr` |
-| Образцы голосов `<имя>.wav` + `<имя>.txt` и голосовые пакеты `<имя>_x.gguf` / `<имя>_p.gguf` | `qwenlab\voices\` | клонирование голосов. Пакеты собираются скриптами `bake_voicepacks.py` и `xvec_packs.py` в отдельном окружении `packenv\` (см. [docs/qwen-tts-plan.md](docs/qwen-tts-plan.md)). Без пакетов программа берёт wav, но смена голоса тогда медленнее на 0,6–0,9 с |
-| Модель Silero v5 (`v5_6_ru`) | `models\` | запасной голос и голоса второстепенных персонажей. Скачивается при первом запуске |
-| `turbojpeg.dll` (из conda-forge libjpeg-turbo 3.2.1) | `turbojpeg\` | быстрая распаковка только нужной области кадра. Без неё всё работает, но кадр распаковывается целиком через OpenCV |
-| Языковой пакет «Распознавание текста» для русского | Windows | встроенный OCR Windows (`vision.ocr_engine: windows`). Без него программа читает строки RapidOCR, это медленнее |
-| scrcpy v5.1 (с adb) | `scrcpy\` | только для источника `camera` |
+| Python 3.11+ in the `venv` environment | `venv\` | the program itself (the environment paths are set in `*.bat` and `run_tests.sh`) |
+| [CrispASR](https://github.com/CrispStrobe/CrispASR) v0.8.59, build `crispasr-windows-x86_64-cuda126` | `crispasr\` | the Qwen3-TTS server on the GPU. It downloads the `qwen3-tts-1.7b-base` model (q8_0, ~1.9 GB) itself into `%USERPROFILE%\.cache\crispasr` |
+| Voice samples `<name>.wav` + `<name>.txt` and voice packs `<name>_x.gguf` / `<name>_p.gguf` | `qwenlab\voices\` | voice cloning. The packs are built by the `bake_voicepacks.py` and `xvec_packs.py` scripts in a separate `packenv\` environment (see [docs/qwen-tts-plan.md](docs/qwen-tts-plan.md)). Without packs the program uses the wav, but a voice change is then 0.6–0.9 s slower |
+| Silero v5 model (`v5_6_ru`) | `models\` | the fallback voice and the voices of minor characters. Downloaded on first run |
+| `turbojpeg.dll` (from conda-forge libjpeg-turbo 3.2.1) | `turbojpeg\` | fast decoding of only the needed frame region. Everything works without it, but the frame is then decoded whole through OpenCV |
+| The "Optical character recognition" language pack for Russian | Windows | the built-in Windows OCR (`vision.ocr_engine: windows`). Without it the program reads lines with RapidOCR, which is slower |
+| scrcpy v5.1 (with adb) | `scrcpy\` | only for the `camera` source |
 
-## Установка
+## Installation
 
-1. Создать окружение и поставить зависимости (PowerShell, в корне проекта):
+1. Create the environment and install the dependencies (PowerShell, in the project root):
    ```powershell
    py -3.11 -m venv "$env:LOCALAPPDATA\sub-reader\venv"
    $py = "$env:LOCALAPPDATA\sub-reader\venv\Scripts\python.exe"
    & $py -m pip install torch --index-url https://download.pytorch.org/whl/cpu
    & $py -m pip install -e ".[dev]"
    ```
-   torch нужен только Silero и работает на процессоре: ставится CPU-сборка.
-2. Распаковать CrispASR в `%LOCALAPPDATA%\sub-reader\crispasr\`.
-3. Положить образцы голосов в `%LOCALAPPDATA%\sub-reader\qwenlab\voices\`. Пол голоса задаётся приставкой имени: `m_` — мужской, `f_` — женский. Описание образцов — [data/voices/README.md](data/voices/README.md). Желательно собрать для них пакеты `_x`.
-4. Поставить языковой пакет OCR (PowerShell от администратора):
+   torch is needed only by Silero and runs on the CPU, so the CPU build is installed.
+2. Unpack CrispASR into `%LOCALAPPDATA%\sub-reader\crispasr\`.
+3. Put the voice samples into `%LOCALAPPDATA%\sub-reader\qwenlab\voices\`. The voice gender is set by the name prefix: `m_` — male, `f_` — female. The samples are described in [data/voices/README.md](data/voices/README.md). It is best to build `_x` packs for them.
+4. Install the OCR language pack (PowerShell as administrator):
    ```powershell
    Add-WindowsCapability -Online -Name "Language.OCR~~~ru-RU~0.0.1.0"
    ```
-5. Подключить приставку через разветвитель, выключить HDCP в настройках PS5. Проверить, что карта видна: `python -m subreader.app --list-devices`.
+5. Connect the console through the splitter and turn HDCP off in the PS5 settings. Check that the card is visible: `python -m subreader.app --list-devices`.
 
-## Настройка
+## Configuration
 
-- **`config.yaml`** — все настройки по секциям: `capture` (карта захвата), `game_audio` (звук игры через карту), `camera` / `ipcam` (телефон), `vision` (поиск строк и OCR), `text` (шаблон говорящего, чистка текста), `speech` (движок, голоса, темп, запас звука). Каждая секция необязательна: чего нет в файле, берётся значение по умолчанию. Значения прокомментированы прямо в файле.
-- **`characters.yaml`** — персонажи: имя → голос Qwen, манера речи, высота (`pitch`), темп (`speed`). Удобнее править на странице голосов: `voices.bat` открывает http://127.0.0.1:8092, где можно прослушать все голоса и проверить фразу.
-- **Песочница Qwen** — `playground.bat` (http://127.0.0.1:8094): все модели и параметры синтеза, A/B-сравнение дублей. Понравившиеся варианты сохраняются в `voice_picks.yaml`, программа этот файл не читает: перенос в настройки — вручную.
-- **Область поиска субтитров** задаётся при каждом запуске и не сохраняется: мышью на первом кадре, клавишей R в окне `--show` или ключом `--roi x0,y0,x1,y1` (доли кадра). Esc при выделении — искать во всём кадре ниже `vision.search_from`.
+- **`config.yaml`** — all settings by section: `capture` (capture card), `game_audio` (game audio through the card), `camera` / `ipcam` (phone), `vision` (line search and OCR), `text` (speaker template, text cleanup), `speech` (engine, voices, tempo, audio headroom). Every section is optional: whatever is missing from the file takes its default value. The values are commented right in the file.
+- **`characters.yaml`** — characters: name → Qwen voice, speech manner, pitch (`pitch`), tempo (`speed`). It is easier to edit on the voices page: `voices.bat` opens http://127.0.0.1:8092, where you can listen to all the voices and try a phrase.
+- **Qwen sandbox** — `playground.bat` (http://127.0.0.1:8094): all models and synthesis parameters, A/B comparison of takes. Variants you like are saved to `voice_picks.yaml`; the program does not read this file: carrying them over into the settings is done by hand.
+- **The subtitle search region** is set on every run and is not saved: with the mouse on the first frame, with the R key in the `--show` window, or with the `--roi x0,y0,x1,y1` option (fractions of the frame). Esc during selection — search the whole frame below `vision.search_from`.
 
-## Запуск
+## Running
 
-- **Обычный запуск — двойной щелчок по `run_app.bat`.** Он запускает `python -m subreader.app capture --show`, лишние аргументы передаёт дальше. Перед стартом bat просит права администратора, чтобы закрепить частоту видеокарты (`nvidia-smi -lgc 1500,2100`). Без закрепления первая фраза после паузы звучит на ~250 мс позже. Если отказать, программа всё равно запустится.
-- При первом запуске сервер Qwen грузится около минуты, всё это время фразы озвучивает Silero. Окно сервера остаётся открытым после выхода, и следующий запуск обходится без загрузки.
-- Пока программа работает, Windows не уходит в сон и не гасит экран.
-- Выход — Esc или q в окне, или Ctrl+C в консоли.
+- **The usual start is a double click on `run_app.bat`.** It runs `python -m subreader.app capture --show` and passes extra arguments on. Before starting, the bat file asks for administrator rights to lock the GPU clock (`nvidia-smi -lgc 1500,2100`). Without the lock, the first phrase after a pause sounds ~250 ms later. If you decline, the program starts anyway.
+- On the first run the Qwen server loads for about a minute; during that time Silero speaks the lines. The server window stays open after exit, so the next start needs no loading.
+- While the program is running, Windows does not go to sleep and does not turn off the screen.
+- Exit — Esc or q in the window, or Ctrl+C in the console.
 
-Другие режимы:
+Other modes:
 
 ```powershell
-python -m subreader.app capture --show --roi 0.21,0.69,0.79,0.98   # карта захвата с готовой областью
-python -m subreader.app ipcam --show        # телефон, приложение IP Webcam (адрес — ipcam.url)
-python -m subreader.app camera --show       # телефон по USB через scrcpy
-python -m subreader.app видео.mp4 --fast --no-audio   # прогон по записи, без звука
-python -m subreader.speech                  # проверка голосов вручную
-python -m subreader.text                    # проверка цепочки текст → голос
-python -m subreader.speech.bench            # замер озвучки без видео
+python -m subreader.app capture --show --roi 0.21,0.69,0.79,0.98   # capture card with a ready region
+python -m subreader.app ipcam --show        # phone, IP Webcam app (the address is ipcam.url)
+python -m subreader.app camera --show       # phone over USB via scrcpy
+python -m subreader.app video.mp4 --fast --no-audio   # a run over a recording, without sound
+python -m subreader.speech                  # manual voice check
+python -m subreader.text                    # check of the text → voice chain
+python -m subreader.speech.bench            # speech measurement without video
 ```
 
 Recording a session (capture and ipcam): `run_app.bat --record D:\rec\name.mkv`. JPEG packets are written as is, without re-encoding (about 6-12 MB/s at 60 fps; the real rate is printed two seconds after the start), the recording stops after `app.record_max_minutes` (20 by default) while the program keeps working. Play it back like any video: `python -m subreader.app D:\rec\name.mkv --fast --no-audio` (frame times come from the file's timestamps). Compare vision settings on a recording: `python tools\replay_compare.py D:\rec\name.mkv --roi x0,y0,x1,y1 --variant base --variant early:early_ocr=true`.
 
-Тесты — из WSL: `./run_tests.sh` (запускает pytest в Windows-окружении; тест Silero грузит настоящую модель, ~35 с).
+Tests — from WSL: `./run_tests.sh` (runs pytest in the Windows environment; the Silero test loads the real model, ~35 s).
 
-## Замеры
+## Measurements
 
-Источник: живой прогон в игре 17.12.2026, 19 минут, 217 реплик. Настройки: карта захвата, OCR Windows, Qwen 1.7B (клоны с пакетами `_x`), разбиение длинных фраз, запас звука перед стартом. Подробности — [docs/live-runs.md](docs/live-runs.md), сырой журнал — `data/logs/`.
+Source: a live in-game run on 17.12.2026, 19 minutes, 217 utterances. Settings: capture card, Windows OCR, Qwen 1.7B (clones with `_x` packs), long-phrase splitting, audio headroom before the start. Details — [docs/live-runs.md](docs/live-runs.md), the raw log — `data/logs/`.
 
-**От смены субтитра до звука:** медиана **875 мс**, p90 2,2 с, максимум 4,2 с. Длинный хвост — это реплики, которые ждут, пока договорит предыдущая.
+**From subtitle change to sound:** median **875 ms**, p90 2.2 s, maximum 4.2 s. The long tail is utterances that wait for the previous one to finish.
 
-| Этап | Медиана | p90 |
+| Stage | Median | p90 |
 |---|---|---|
-| смена субтитра → текст (ожидание, пока устоится, + OCR) | 154 мс | 361 мс |
-| ожидание в очереди озвучки | 128 мс | 1,1 с |
-| сервер Qwen до первого звука | 348 мс | 490 мс |
-| плеер: запас перед стартом и вывод | 161 мс | 489 мс |
+| subtitle change → text (waiting for it to settle, + OCR) | 154 ms | 361 ms |
+| waiting in the speech queue | 128 ms | 1.1 s |
+| Qwen server to first sound | 348 ms | 490 ms |
+| player: headroom before the start and output | 161 ms | 489 ms |
 
-Пропускная способность и нагрузка в том же прогоне: 39,8 кадр/с, 17,9 мс на кадр вместе с OCR, процессор ~1,8 ядра (без сервера Qwen). Реплик: Qwen 203, Silero 13, одна выброшена из очереди. Ошибок и падений нет. В 41 из 203 фраз Qwen были разрывы звука, обычно 10–100 мс. Крупные (380–508 мс) — на длинных фразах из одного предложения, которые нельзя разделить.
+Throughput and load in the same run: 39.8 fps, 17.9 ms per frame including OCR, CPU ~1.8 cores (without the Qwen server). Utterances: Qwen 203, Silero 13, one dropped from the queue. No errors or crashes. In 41 of the 203 Qwen phrases there were audio gaps, usually 10–100 ms. The large ones (380–508 ms) were on long single-sentence phrases that cannot be split.
 
-Отдельные замеры:
+Individual measurements:
 
-| Что | Результат |
+| What | Result |
 |---|---|
-| OCR строки субтитра: Windows OCR / RapidOCR | ~9 мс / ~66 мс |
-| Детектор строк RapidOCR: PP-OCRv4 / PP-OCRv5 | ~29 мс / ~37 мс на кадр |
-| Распаковка кадра 1080p: только область (libjpeg-turbo) / целиком | ~5 мс / ~10 мс |
-| Первый звук Qwen 1.7B: пакет `_x` / пакет `_p` | ~0,33 с / ~0,51 с |
-| Смена голоса без пакета (кодирование wav-образца) | +0,6–0,9 с |
-| Первая фраза после паузы ≥ 2 с: с закреплённой частотой видеокарты / без | 575–611 мс / 750–870 мс до первого байта |
-| Silero v5 на процессоре | ~0,12 с на фразу, RTF 0,04 |
-| Звук игры через карту (если включён) | задержка ~74 мс |
+| OCR of a subtitle line: Windows OCR / RapidOCR | ~9 ms / ~66 ms |
+| RapidOCR line detector: PP-OCRv4 / PP-OCRv5 | ~29 ms / ~37 ms per frame |
+| Decoding a 1080p frame: only the region (libjpeg-turbo) / whole | ~5 ms / ~10 ms |
+| First sound of Qwen 1.7B: `_x` pack / `_p` pack | ~0.33 s / ~0.51 s |
+| Voice change without a pack (encoding the wav sample) | +0.6–0.9 s |
+| First phrase after a pause ≥ 2 s: with the GPU clock locked / without | 575–611 ms / 750–870 ms to the first byte |
+| Silero v5 on the CPU | ~0.12 s per phrase, RTF 0.04 |
+| Game audio through the card (if enabled) | latency ~74 ms |
 
-Что пробовали и отклонили: Python-реализации Qwen и vLLM-Omni (на GTX 1650 Ti в 30 раз медленнее нужного или падают), XTTS-v2, OpenAI TTS (на слух уровень Silero, первый звук ~610 мс), распознавание прямо на телефоне. Подробности — в [docs/](docs/).
+Tried and rejected: Python implementations of Qwen and vLLM-Omni (30 times slower than needed on the GTX 1650 Ti, or crash), XTTS-v2, OpenAI TTS (Silero level by ear, first sound ~610 ms), recognition right on the phone. Details — in [docs/](docs/).
 
-## Документация
+## Documentation
 
-- [docs/architecture.md](docs/architecture.md) — устройство: поток данных, потоки исполнения, модули.
-- [docs/speech-module.md](docs/speech-module.md) — модуль озвучки: контракт данных, очередь, ускорение.
-- [docs/qwen-tts-plan.md](docs/qwen-tts-plan.md) — Qwen3-TTS: замеры, голоса, пакеты, история вариантов.
-- [docs/live-runs.md](docs/live-runs.md) — результаты живых прогонов.
-- [CLAUDE.md](CLAUDE.md) — подробная памятка по коду.
+- [docs/architecture.md](docs/architecture.md) — design: data flow, threads, modules.
+- [docs/speech-module.md](docs/speech-module.md) — the speech module: data contract, queue, speed-up.
+- [docs/qwen-tts-plan.md](docs/qwen-tts-plan.md) — Qwen3-TTS: measurements, voices, packs, history of the variants.
+- [docs/live-runs.md](docs/live-runs.md) — results of live runs.
+- [CLAUDE.md](CLAUDE.md) — a detailed code memo.

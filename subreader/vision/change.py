@@ -58,6 +58,20 @@ class ChangeDetector:
         self._pending = False
         self.changed = False
 
+    @property
+    def stable(self) -> int:
+        """Сколько кадров подряд отпечаток не менялся (после последнего изменения)."""
+        return self._stable
+
+    @property
+    def pending(self) -> bool:
+        """Смена замечена, «устоялось» ещё не выдано."""
+        return self._pending
+
+    def settle(self) -> None:
+        """Считать смену обработанной раньше срока (ранний OCR): «settled» по ней уже не придёт."""
+        self._pending = False
+
     def _differs(self, a: Signature, b: Signature) -> bool:
         if len(a.geoms) != len(b.geoms):
             return True

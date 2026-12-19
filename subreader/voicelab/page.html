@@ -55,7 +55,7 @@ async function play(req, btn) {
     audio.play();
   } finally { btn && btn.classList.remove("busy"); }
 }
-const say = (voice, style, pitch, speed, btn) => play(fetch("/api/say", {method: "POST",
+const say = (voice, style, pitch, speed, btn) => play(fetch("/api/say", {method: "POST", headers: {"Content-Type": "application/json"},
   body: JSON.stringify({text: $("text").value.trim(), voice, style, pitch: +pitch, speed: +speed})}), btn);
 
 function numSelect(values, value, fmt) {
@@ -98,7 +98,7 @@ function addRow(c = {}) {
 
 async function save() {
   const rows = [...$("chars").rows].slice(1).map(tr => tr._get()).filter(r => r.name);
-  const r = await fetch("/api/characters", {method: "POST", body: JSON.stringify({characters: rows})});
+  const r = await fetch("/api/characters", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({characters: rows})});
   $("saved").textContent = r.ok ? `сохранено в ${S.file} — подхватится при следующем запуске программы`
                                 : "ошибка сохранения";
 }

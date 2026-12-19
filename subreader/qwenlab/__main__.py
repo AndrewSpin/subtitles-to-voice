@@ -16,6 +16,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from subreader.localguard import check_request
+
 from .config import QwenLabConfig
 from .lab import Lab, _no_window
 
@@ -56,7 +58,16 @@ def make_handler(lab: Lab):
             except Exception as e:  # noqa: BLE001 — показать ошибку на странице
                 self._json({"error": f"{type(e).__name__}: {e}"}, 500)
 
+        def _refuse(self, post: bool) -> bool:
+            """403 на запросы не со своей страницы (CSRF, DNS rebinding); True — запрос отклонён."""
+            why = check_request(self.headers, self.server.server_address[1], post)
+            if why:
+                self._send(403, why.encode("utf-8"), "text/plain; charset=utf-8")
+            return bool(why)
+
         def do_GET(self):
+            if self._refuse(False):
+                return
             u = urlparse(self.path)
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
             if u.path == "/":
@@ -74,6 +85,8 @@ def make_handler(lab: Lab):
                 self._send(404, b"", "text/plain")
 
         def do_POST(self):
+            if self._refuse(True):
+                return
             b = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
             ok = lambda: self._json({"ok": True})  # noqa: E731
             routes = {

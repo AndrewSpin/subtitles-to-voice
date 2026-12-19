@@ -21,10 +21,11 @@ from urllib.parse import parse_qs, urlparse
 
 import numpy as np
 
+from subreader.localguard import check_request
 from subreader.speech import characters
 from subreader.speech.config import SpeechConfig
-from subreader.voicelab.config import VoicelabConfig
 from subreader.speech.qwen import FEMALE_VOICES, MALE_VOICES, QWEN_RATE, QwenTts, split_voice, voice_gender
+from subreader.voicelab.config import VoicelabConfig
 
 SAMPLE_TEXT = "Ты правда думаешь, что я тебе поверю? Ладно. Встретимся у ворот через десять минут."
 PAGE = Path(__file__).with_name("page.html")
@@ -147,7 +148,16 @@ def make_handler(lab: Lab):
             except Exception as e:  # noqa: BLE001 — показать ошибку на странице
                 self._json({"error": f"{type(e).__name__}: {e}"}, 500)
 
+        def _refuse(self, post: bool) -> bool:
+            """403 на запросы не со своей страницы (CSRF, DNS rebinding); True — запрос отклонён."""
+            why = check_request(self.headers, self.server.server_address[1], post)
+            if why:
+                self._send(403, why.encode("utf-8"), "text/plain; charset=utf-8")
+            return bool(why)
+
         def do_GET(self):
+            if self._refuse(False):
+                return
             u = urlparse(self.path)
             if u.path == "/":
                 self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
@@ -160,6 +170,8 @@ def make_handler(lab: Lab):
                 self._send(404, b"", "text/plain")
 
         def do_POST(self):
+            if self._refuse(True):
+                return
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
             if self.path == "/api/say":
                 self._guard(lambda: self._send(

@@ -87,6 +87,8 @@ python -m subreader.text                    # проверка цепочки т
 python -m subreader.speech.bench            # замер озвучки без видео
 ```
 
+Recording a session (capture and ipcam): `run_app.bat --record D:\rec\name.mkv`. JPEG packets are written as is, without re-encoding (about 6-12 MB/s at 60 fps; the real rate is printed two seconds after the start), the recording stops after `app.record_max_minutes` (20 by default) while the program keeps working. Play it back like any video: `python -m subreader.app D:\rec\name.mkv --fast --no-audio` (frame times come from the file's timestamps). Compare vision settings on a recording: `python tools\replay_compare.py D:\rec\name.mkv --roi x0,y0,x1,y1 --variant base --variant early:early_ocr=true`.
+
 Тесты — из WSL: `./run_tests.sh` (запускает pytest в Windows-окружении; тест Silero грузит настоящую модель, ~35 с).
 
 ## Замеры
